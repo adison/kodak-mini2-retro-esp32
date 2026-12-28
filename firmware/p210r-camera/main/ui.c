@@ -7,9 +7,11 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_touch.h"
 #include "bsp/display.h"
+#include "bsp/button.h"
 #include "font5x7.h"
 #include "probe_log.h"
 #include "cam.h"
+#include "tap_filter.h"
 #include "ui.h"
 
 #define W CAM_LCD_W
@@ -19,12 +21,24 @@
 
 typedef struct { int x0, y0, x1, y1; } rect_t;
 static const rect_t LEFT_BTN = {8, 300, 92, 420}, RIGHT_BTN = {388, 170, 472, 310};
+/* Confirm screen: bottom-left / bottom-right, away from PRINT (RIGHT_BTN) on purpose */
+static const rect_t CANCEL_BTN = {20, 380, 220, 460}, CONFIRM_BTN = {260, 380, 460, 460};
+#define HIT_MARGIN 10
+
+typedef enum { LAYOUT_BARS, LAYOUT_CONFIRM } layout_t;
 
 static esp_lcd_panel_handle_t s_panel;
 static esp_lcd_touch_handle_t s_touch;
 static SemaphoreHandle_t s_done;
 static uint16_t *s_cam_buf, *s_lcd_buf;
-static bool s_was_down;
+static tap_filter_t s_tap;
+static layout_t s_layout = LAYOUT_BARS;
+static volatile bool s_key_clicked;
+
+static void on_ai_click(void *button, void *ctx)
+{
+    s_key_clicked = true;   /* read and cleared by ui_poll() in the app task */
+}
 
 static bool on_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *e, void *ctx)
 {
@@ -46,6 +60,13 @@ esp_err_t ui_init(void)
     const esp_lcd_panel_io_callbacks_t cbs = {.on_color_trans_done = on_done};
     if (r == ESP_OK) r = esp_lcd_panel_io_register_event_callbacks(bsp_display_get_panel_io(), &cbs, s_done);
     if (r == ESP_OK) r = bsp_touch_new(bsp_display_get_rotation(), &s_touch);
+    button_handle_t btns[BSP_BUTTON_NUM] = {0};
+    int n = 0;
+    if (r == ESP_OK) r = bsp_iot_button_create(btns, &n, BSP_BUTTON_NUM);
+    if (r == ESP_OK && n > BSP_BUTTON_AI) {
+        r = iot_button_register_cb(btns[BSP_BUTTON_AI], BUTTON_SINGLE_CLICK, NULL, on_ai_click, NULL);
+    }
+    tap_filter_reset(&s_tap, now_ms(), 0);
     log_line("UI", "init=%s", esp_err_to_name(r));
     return r;
 }
@@ -96,7 +117,8 @@ static void button(rect_t r, uint16_t bg, const char *label)
     centered(r, scale, RGB(255, 255, 255), label);
 }
 
-void ui_show(const char *left_btn, const char *right_btn, const char *status, const char *banner)
+/* camera image, dark side bars, status text and optional centre banner */
+static void compose(const char *status, const char *banner)
 {
     for (int i = 0; i < W * H; i++) {
         s_lcd_buf[i] = wire(s_cam_buf[i]);
@@ -104,12 +126,34 @@ void ui_show(const char *left_btn, const char *right_btn, const char *status, co
     fill((rect_t){0, 0, BAR, H}, RGB(20, 20, 20));
     fill((rect_t){W - BAR, 0, W, H}, RGB(20, 20, 20));
     if (status) centered((rect_t){0, 20, BAR, 60}, 2, RGB(220, 220, 220), status);
-    if (left_btn) button(LEFT_BTN, RGB(90, 90, 90), left_btn);
-    if (right_btn) button(RIGHT_BTN, RGB(200, 40, 40), right_btn);
     if (banner) {
         fill((rect_t){BAR, 210, W - BAR, 270}, RGB(0, 0, 0));
         centered((rect_t){BAR, 210, W - BAR, 270}, 2, RGB(255, 255, 255), banner);
     }
+}
+
+static void draw(void);
+
+void ui_show(const char *left_btn, const char *right_btn, const char *status, const char *banner)
+{
+    compose(status, banner);
+    if (left_btn) button(LEFT_BTN, RGB(90, 90, 90), left_btn);
+    if (right_btn) button(RIGHT_BTN, RGB(200, 40, 40), right_btn);
+    s_layout = LAYOUT_BARS;
+    draw();
+}
+
+void ui_show_confirm(const char *status, const char *question)
+{
+    compose(status, question);
+    button(CANCEL_BTN, RGB(90, 90, 90), "CANCEL");
+    button(CONFIRM_BTN, RGB(200, 40, 40), "CONFIRM");
+    s_layout = LAYOUT_CONFIRM;
+    draw();
+}
+
+static void draw(void)
+{
     esp_cache_msync(s_lcd_buf, W * H * 2, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
     xSemaphoreTake(s_done, 0);
     if (esp_lcd_panel_draw_bitmap(s_panel, 0, 0, W, H, s_lcd_buf) == ESP_OK &&
@@ -118,23 +162,41 @@ void ui_show(const char *left_btn, const char *right_btn, const char *status, co
     }
 }
 
-ui_hit_t ui_poll_touch(void)
+void ui_flush_input(uint32_t dwell_ms)
 {
+    s_key_clicked = false;
+    tap_filter_reset(&s_tap, now_ms(), dwell_ms);
+}
+
+static bool hit(rect_t r, int x, int y)
+{
+    return x >= r.x0 - HIT_MARGIN && x < r.x1 + HIT_MARGIN && y >= r.y0 - HIT_MARGIN && y < r.y1 + HIT_MARGIN;
+}
+
+ui_hit_t ui_poll(void)
+{
+    if (s_key_clicked) {
+        s_key_clicked = false;
+        log_line("KEY", "AI click");
+        return UI_HIT_KEY;
+    }
     esp_lcd_touch_point_data_t pt[1] = {0};
     uint8_t n = 0;
     if (esp_lcd_touch_read_data(s_touch) != ESP_OK ||
         esp_lcd_touch_get_data(s_touch, pt, &n, 1) != ESP_OK) {
         return UI_HIT_NONE;
     }
-    bool down = n > 0;
-    bool edge = down && !s_was_down;
-    s_was_down = down;
-    if (!edge) {
+    if (!tap_filter_feed(&s_tap, n > 0, now_ms())) {
         return UI_HIT_NONE;
     }
-    log_line("TOUCH", "x=%u y=%u", pt[0].x, pt[0].y);
-    /* generous targets: the whole bar counts */
-    if (pt[0].x < BAR) return UI_HIT_LEFT;
-    if (pt[0].x >= W - BAR) return UI_HIT_RIGHT;
+    const int x = pt[0].x, y = pt[0].y;
+    log_line("TOUCH", "x=%d y=%d layout=%d", x, y, (int)s_layout);
+    if (s_layout == LAYOUT_CONFIRM) {   /* only the buttons themselves count */
+        if (hit(CANCEL_BTN, x, y)) return UI_HIT_LEFT;
+        if (hit(CONFIRM_BTN, x, y)) return UI_HIT_RIGHT;
+        return UI_HIT_NONE;
+    }
+    if (x < BAR) return UI_HIT_LEFT;    /* bars: the whole bar counts */
+    if (x >= W - BAR) return UI_HIT_RIGHT;
     return UI_HIT_NONE;
 }

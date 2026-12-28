@@ -13,8 +13,9 @@ is used only while printing: tapping PRINT opens SPP, prints, and closes it.
 ## Screen
 | State | Left bar | Right bar |
 |---|---|---|
-| Live preview | `READY` | `SHOOT` |
-| Photo review | `RETAKE` | `PRINT` |
+| Live preview | `READY` | `SHOOT` (the AI key also shoots) |
+| Photo review | `RETAKE` (the AI key also retakes) | `PRINT` |
+| Confirm print | `CANCEL` button bottom-left (back to review) | `CONFIRM` button bottom-right (prints; uses 1 sheet). The AI key does nothing here. |
 | Printing | stage banner (HANDSHAKE, SENDING n%, PRINTING Y/M/C, OVERCOAT, DONE) | none |
 | Result | result text | `OK` |
 
@@ -22,11 +23,13 @@ The preview shows exactly the printed area (5:8, 280x448 on screen).
 
 ## Image pipeline (`main/cam.c`)
 1. Centre crop of 1024x640 from the 1280x720 sensor frame.
-2. PPA rotates it 270° (and mirrors it, if `P210R_CAM_MIRROR` is set) into
-   640x1024 RGB888, with no scaling.
-3. Rotate 180°. The printer prints JPEG row 0 at the edge that comes out first.
-4. Hardware JPEG encode: 4:4:4, quality 97. At quality 97 the quantization
-   tables are the same as the iOS app's (Exp 014a).
+2. PPA rotates it 90° counter-clockwise (`P210R_CAM_ROTATION`) into 640x1024 RGB888,
+   with no scaling. 270° (the BSP example's value) showed the scene turned 180°.
+   `P210R_CAM_MIRROR` (off) would flip left/right.
+3. Rotate 180° (`P210R_CAM_PRINT_ROTATE_180`, on), as the iOS app does, so the print
+   held the usual way is upright.
+4. Hardware JPEG encode: 4:4:4, quality from `P210R_CAM_JPEG_QUALITY` (97 gives the
+   iOS quantization tables, Exp 014a; 85 printed fine in Exp 016).
 5. `jpeg_normalize()` rewrites the header to the iOS layout (one DQT, one DHT,
    no COM). Then the file is zero-padded to a multiple of 1 KiB.
 

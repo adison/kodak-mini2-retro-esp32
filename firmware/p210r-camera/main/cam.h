@@ -2,9 +2,9 @@
  * SC101IOT camera (Mosaico left slot) -> preview and print images.
  * Both use the same 1024x640 centre crop of the 1280x720 sensor frame, so the
  * preview shows exactly what will be printed:
- *   preview: crop -> rotate 270 (+mirror) -> scale 7/16 -> 280x448 RGB565, centred in 480x480
- *   print:   crop -> rotate 270 (+mirror) -> 640x1024 RGB888, no scaling -> rotate 180 (the
- *            printer prints row 0 at the exit edge) -> HW JPEG 4:4:4 -> iOS header layout -> 1 KiB pad
+ *   preview: crop -> rotate 90 CCW (P210R_CAM_ROTATION) -> scale 7/16 -> 280x448 RGB565, centred in 480x480
+ *   print:   crop -> rotate 90 CCW (P210R_CAM_ROTATION) -> 640x1024 RGB888, no scaling -> rotate 180 (iOS
+ *            convention, Exp 013) -> HW JPEG 4:4:4 -> iOS header layout -> 1 KiB pad
  */
 #pragma once
 #include <stdint.h>

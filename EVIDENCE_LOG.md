@@ -248,8 +248,30 @@ Experiments 000–008 are in `EVIDENCE_LOG_part1.md`: 000 APK static analysis, 0
   - Passes: Y at 18.8 s, M at 34.1 s, C at 49.5 s, overcoat at 64.8 s.
   - 75.2 s: done `04 06`. The link closed at 77.3 s (`PRINT_RESULT done=1`).
 - No printer error (`04 04` / `04 05`) was seen.
-- User check: print done, colours normal.
+- User check: print done, colours normal, but **upside down**.
+  - The user then saw that **the preview itself is upside down** (left/right correct), i.e. flipped vertically.
+  - Then, with PPA `mirror_x` added, the preview was **still upside down**. The user also confirmed that the AI key works.
+  - Reading [INFERRED]: per the PPA doc (`mirror_x` mirrors in x, `mirror_y` in y), the observations fit one model: rotation 270 with no mirror shows the scene **turned 180°**. Then `mirror_y` gives a left-right reversed image (Exp 015), `mirror_x` gives an upside-down image, and the Exp 016 print came out upside down. The earlier user note "left/right correct" with no mirror does not fit this model; I take it as a misjudgment on an upside-down image.
+  - Fix: PPA rotation 90 (`P210R_CAM_ROTATION`), no mirror. `P210R_CAM_PRINT_ROTATE_180` stays on, following the iOS convention (Exp 013).
+  - Retracted: two earlier fixes (turning the 180° print rotation off; a vertical flip) were based on wrong readings.
 - Findings:
   - The printer accepts a 176 KB job (4.8 times the iOS 36 KB job) and quantization tables at quality 85, which differ from the iOS tables. The pull size is still 0x8000, with a shorter last pull.
   - A random job token works. The iOS token is not required.
 - Confidence: Confirmed
+
+## Experiment 017–018 — Orientation, AI key, print confirmation (no print)
+
+- 2026-12-28T17:35Z–17:56Z (UTC). Firmware `firmware/p210r-camera`.
+- Orientation: PPA rotation 90 with no mirror gives a correct preview (user check).
+- Exp 017 (log `esp32-probe-20261228T173515Z.log`): one tap on PRINT skipped the confirm screen; the user saw only a flash of the confirm text, then print preparation started.
+  - Reading [INFERRED]: the touch controller missed one read while the finger was still down, so the next read counted as a new tap. That tap landed on CONFIRM, which sat where PRINT is.
+- Fix (`tap_filter.c`, 5 host tests):
+  - a 90 ms release debounce;
+  - after a screen change, the finger must be lifted before a new tap counts;
+  - the confirm screen ignores taps for its first 0.5 s;
+  - CANCEL moved to the bottom left and CONFIRM to the bottom right (the screen is square, user check), and only taps on the buttons count.
+- AI key (GPIO7) shoots in the preview and retakes in the photo review. It does nothing on the confirm screen (user spec).
+- Exp 018 (log `esp32-probe-20261228T175320Z.log`). User check: confirm screen and AI key work.
+  - The log shows AI clicks as shoot and retake, one CANCEL (x=102 y=432) and one CONFIRM (x=376 y=421).
+  - After CONFIRM, the printer was off. SDP failed (`status=1 scn_num=0`) after 5.3 s, the app showed PRINT FAILED, and no sheet was used. The not-reachable path works.
+- Confidence: Confirmed (user checks + log)

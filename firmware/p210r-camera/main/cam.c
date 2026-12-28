@@ -89,10 +89,14 @@ static esp_err_t convert(const uint8_t *uyvy, uint32_t w, uint32_t h, uint32_t s
                .yuv_std = PPA_COLOR_CONV_STD_RGB_YUV_BT601},
         .out = {.buffer = out, .buffer_size = out_size, .pic_w = out_w, .pic_h = out_h,
                 .block_offset_x = off_x, .block_offset_y = off_y, .srm_cm = cm},
+#ifdef CONFIG_P210R_CAM_ROT_270
         .rotation_angle = PPA_SRM_ROTATION_ANGLE_270,
+#else
+        .rotation_angle = PPA_SRM_ROTATION_ANGLE_90,   /* 270 showed the scene turned 180 (Exp 015-016) */
+#endif
         .scale_x = scale, .scale_y = scale,
 #ifdef CONFIG_P210R_CAM_MIRROR
-        .mirror_y = true,
+        .mirror_x = true,   /* PPA doc: mirror the target block in x = left-right */
 #endif
         .mode = PPA_TRANS_MODE_BLOCKING,
     };
@@ -190,7 +194,7 @@ esp_err_t cam_still_preview(uint16_t *rgb565)
 
 esp_err_t cam_resume(void) { return mosaico_camera_start_stream(s_cam); }
 
-static void rotate180_rgb888(uint8_t *p, size_t pixels)
+static void __attribute__((unused)) rotate180_rgb888(uint8_t *p, size_t pixels)
 {
     for (size_t i = 0, j = pixels - 1; i < j; i++, j--) {
         uint8_t t[3];
@@ -212,7 +216,9 @@ esp_err_t cam_make_job(const uint8_t **jpeg, uint32_t *len)
         log_line("ERR", "PPA print convert: %s", esp_err_to_name(r));
         return r;
     }
+#ifdef CONFIG_P210R_CAM_PRINT_ROTATE_180
     rotate180_rgb888(s_rgb, PRINT_W * PRINT_H);
+#endif
     esp_cache_msync(s_rgb, s_rgb_size, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
     const jpeg_encode_cfg_t cfg = {.height = PRINT_H, .width = PRINT_W, .src_type = JPEG_ENCODE_IN_FORMAT_RGB888,
                                    .sub_sample = JPEG_DOWN_SAMPLING_YUV444,

@@ -22,10 +22,27 @@ menu "P210R camera printer"
         help
             97 gives the same quantization tables as the iOS app (Exp 014a).
 
-    config P210R_CAM_MIRROR
-        bool "Mirror the image (preview and print)"
-        default n
+    config P210R_CAM_PRINT_ROTATE_180
+        bool "Rotate the print image 180 degrees (iOS app convention)"
+        default y
         help
-            The BSP preview example mirrors; with the SC101IOT that shows the scene
-            left-right reversed (user check, Exp 015).
+            The iOS app turns the image 180 degrees before sending, so a print held the
+            usual way shows it upright (Exp 013). Keep this on. The Exp 016 print was
+            upside down because the preview itself was upside down, not because of this.
+
+    choice P210R_CAM_ROTATION
+        prompt "Camera image rotation (PPA, counter-clockwise)"
+        default P210R_CAM_ROT_90
+        help
+            The SC101IOT module on the Mosaico left slot needs 90 degrees. 270 (the BSP
+            example's value) showed the scene turned 180 degrees (Exp 015-016).
+        config P210R_CAM_ROT_90
+            bool "90"
+        config P210R_CAM_ROT_270
+            bool "270"
+    endchoice
+
+    config P210R_CAM_MIRROR
+        bool "Mirror the image left-right (preview and print)"
+        default n
 endmenu

@@ -1,7 +1,7 @@
 /*
  * P210R camera printer (ESP-Mosaico + SC101IOT camera + Kodak Mini 2 Retro).
- *   PREVIEW --SHOOT--> REVIEW --PRINT--> PRINTING --> PREVIEW
- *                         \--RETAKE--> PREVIEW
+ *   PREVIEW --SHOOT / AI key--> REVIEW --PRINT--> CONFIRM --CONFIRM--> PRINTING --> PREVIEW
+ *                                 \--RETAKE / AI key--> PREVIEW   \--CANCEL--> REVIEW
  * Bluetooth is used only inside PRINTING (bt_link_print connects and disconnects).
  * With CONFIG_P210R_CAM_PRINT_ENABLED off, PRINT is a dry run: the job JPEG is
  * built and dumped over USB for tools/jpeg_compare.py, and nothing is sent.
@@ -83,7 +83,10 @@ static void on_print_status(const print_status_t *s)
 static void wait_tap(const char *status, const char *banner)
 {
     ui_show(NULL, "OK", status, banner);
-    for (int i = 0; i < 600 && ui_poll_touch() != UI_HIT_RIGHT; i++) {   /* max 30 s */
+    ui_flush_input(0);
+    for (int i = 0; i < 600; i++) {   /* max 30 s */
+        const ui_hit_t h = ui_poll();
+        if (h == UI_HIT_RIGHT) break;   /* the AI key does nothing here */
         vTaskDelay(pdMS_TO_TICKS(50));
     }
 }
@@ -116,6 +119,36 @@ static void do_print(const uint8_t peer[6], bool have_peer)
     wait_tap(ok ? "DONE" : "FAILED", ok ? "PRINT DONE" : "PRINT FAILED");
 }
 
+/* Waits for LEFT or RIGHT. key_as_left: the AI key counts as LEFT (RETAKE); otherwise it is ignored. */
+static ui_hit_t wait_side(uint32_t dwell_ms, bool key_as_left)
+{
+    ui_flush_input(dwell_ms);
+    for (;;) {
+        const ui_hit_t h = ui_poll();
+        if (h == UI_HIT_LEFT || h == UI_HIT_RIGHT) return h;
+        if (h == UI_HIT_KEY && key_as_left) return UI_HIT_LEFT;
+        vTaskDelay(pdMS_TO_TICKS(30));
+    }
+}
+
+/* REVIEW: RETAKE (touch or AI key) returns to the preview; PRINT opens the confirm screen,
+ * where only a tap on CONFIRM prints. */
+static void review(const uint8_t peer[6], bool have_peer)
+{
+    for (;;) {
+        cam_still_preview(ui_camera_buffer());
+        ui_show("RETAKE", "PRINT", "PHOTO", NULL);
+        if (wait_side(0, true) == UI_HIT_LEFT) return;          /* RETAKE: touch or AI key */
+        ui_show_confirm("PRINT?", "PRINT 1 SHEET?");
+        if (wait_side(500, false) == UI_HIT_RIGHT) {            /* AI key does nothing here */
+            log_line("CONFIRM", "print confirmed");
+            do_print(peer, have_peer);
+            return;
+        }
+        log_line("CONFIRM", "print cancelled");
+    }
+}
+
 void app_main(void)
 {
     console_start();
@@ -138,23 +171,16 @@ void app_main(void)
         if (cam_preview(ui_camera_buffer()) == ESP_OK) {
             ui_show(NULL, "SHOOT", "READY", NULL);
         }
-        if (ui_poll_touch() != UI_HIT_RIGHT) {
+        const ui_hit_t hit = ui_poll();
+        if (hit != UI_HIT_RIGHT && hit != UI_HIT_KEY) {
             continue;
         }
         if (cam_capture() != ESP_OK) {
             wait_tap("ERROR", "CAMERA FRAMES BAD");
             continue;
         }
-        cam_still_preview(ui_camera_buffer());
-        ui_show("RETAKE", "PRINT", "PHOTO", NULL);
-        ui_hit_t hit = UI_HIT_NONE;
-        while ((hit = ui_poll_touch()) == UI_HIT_NONE) {
-            vTaskDelay(pdMS_TO_TICKS(30));
-        }
-        if (hit == UI_HIT_RIGHT) {
-            do_print(peer, have_peer);
-            cam_still_preview(ui_camera_buffer());
-        }
+        review(peer, have_peer);
+        ui_flush_input(0);
         if (cam_resume() != ESP_OK) {
             log_line("ERR", "camera stream restart failed");
         }
