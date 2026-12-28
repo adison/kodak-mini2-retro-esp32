@@ -88,6 +88,47 @@ uv run python tools/ppvp_frames.py $A/ios-print-001.rx.ea.bin
 
 The handle (`h00B`) and DLCI in the filenames come from the first command's output.
 
+## D-3. Experiment 003: listen-only SPP from macOS
+
+Question: does the SPP channel speak raw PPVP to a non-Apple host?
+`tools/spp_listen.py` has no write path; it only records what the printer sends.
+
+1. Turn **off Bluetooth on the iPhone**; the printer probably accepts one link at a time [INFERRED].
+2. Power-cycle the printer and wait until it is idle.
+3. Run (the address comes from the git-ignored trace; do not commit it):
+   ```bash
+   uv run python tools/spp_listen.py --address <BD_ADDR> --sdp-only      # read the Serial Port channel
+   uv run python tools/spp_listen.py --address <BD_ADDR> --sdp --channel <N> --seconds 20
+   ```
+4. The first open may pair silently (Exp 003: no prompt). Note it in the log.
+5. Result, exit code:
+   - `0` with `raw PPVP: True` and `info: {'firmware': '6.4', 'type_id': 52}` → the channel speaks PPVP directly.
+   - `0` with `raw PPVP: False` → something else, e.g. iAP2 `FF 55`; analyse the `.bin`.
+   - `3` → opened but silent. The printer may wait for the host. Do not send guessed frames; record and discuss.
+   - `2` → open failed; see the message.
+6. Record the `.bin`/`.json` SHA-256 in EVIDENCE_LOG Experiment 003.
+
+## D-4. Experiment 009: ESP32-S31 SPP probe
+
+Firmware: `firmware/esp32s31-spp-probe/` (based on IDF `bt_spp_initiator`). Listen-only by default.
+
+1. Put the address in `firmware/esp32s31-spp-probe/sdkconfig.printer` (git-ignored):
+   `CONFIG_P210R_PRINTER_BDADDR="aa:bb:cc:dd:ee:ff"`
+2. Build. S31 is a preview target; `sdkconfig.defaults` only applies when `sdkconfig` is absent:
+   ```bash
+   cd firmware/esp32s31-spp-probe && rm -f sdkconfig
+   . ~/esp/esp-idf-master/export.sh
+   idf.py --preview -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.printer" build
+   idf.py --preview -p <PORT> flash
+   ```
+3. iPhone Bluetooth off; printer on; watch the LED.
+4. Record (from the repo root), then press the board's reset button if `--reset` does not reboot it:
+   ```bash
+   uv run python tools/esp32_serial_log.py --port <PORT> --reset
+   ```
+5. Exit codes: `0` RX bytes seen, `3` finished with no RX, `4` no `DONE` line before the timeout.
+6. Keepalive variant (needs approval): add `CONFIG_P210R_PROBE_KEEPALIVE3=y` to `sdkconfig.printer`, `rm sdkconfig`, rebuild.
+
 ## E. Isolate transaction stages
 
 Capture separate sessions where possible:

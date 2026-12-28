@@ -2,95 +2,75 @@
 
 Use one section per experiment. Preserve original capture files.
 
-## Experiment 000 — Static analysis of official Android app
+## Earlier experiments
 
-- Date/time: 2026-12-28T09:00Z (UTC)
-- Source: APKPure via `apkeep 1.1.0 -d apk-pure` (third-party mirror; signatures not verified by the source)
-- App: KODAK Photo Printer 6.0.2, `com.prinics.kodak.photoprinter`, versionCode 4900087, targetSdk 36
-- Printer: none involved
-- Procedure:
-  1. Download the XAPK and unzip it.
-  2. Extract the v2 signer certificate from each split APK (script kept in a session-local scratch directory, not in this repo).
-  3. Run `jadx 1.5.7 --no-res`.
-  4. Do a static read of `p140s5/{g,j,m}.java`, `com/prinics/ppvp/*`, `U4/a.java`, and `libprinics_ip.so` (objdump/strings only).
-- Signer check:
-  - All 4 splits carry the same v2 cert: `CN=Android, OU=Android, O=Google Inc.`, validity 2021-08-03 → 2051, SHA-256 `B8:D1:65:AA:D4:F1:77:C3:B1:65:90:45:18:A9:DF:DC:70:DD:96:22:05:A7:82:32:0C:95:37:AD:3B:7D:47:8B`.
-  - This is consistent with Play App Signing and with the app's August 2021 release.
-  - The cert was only extracted. The signature over the digests was **not** cryptographically verified (no apksigner available).
-- Capture file(s) (git-ignored, `captures/apk/`):
+Experiments 000–008 are in `EVIDENCE_LOG_part1.md`: 000 APK static analysis, 001 BLE baseline, 002 iOS print capture, 003–006 macOS SPP listen/probes, 007 Mac HCI control, 008 power-cycle retest.
+
+## Experiment 009 — ESP32-S31 listen-only SPP session
+
+- Date/time: 2026-12-28T15:28:52Z (run 1) and 15:30:49Z (run 2), UTC
+- Host: ESP-Mosaico, ESP32-S31NRV16 rev v0.0, ESP-IDF v6.2-dev-2221-g7b9cc1ac79f (`--preview`), Bluedroid
+- Firmware: `firmware/esp32s31-spp-probe/` listen-only build (`keepalive3=0`, `sec_auth=0`, iocap NoInputNoOutput); console over TinyUSB CDC (esp_tinyusb 2.4.0)
+  - `p210r_spp_probe.bin` SHA-256 `6b0f82c888373497ed41e1a86b9df4ef71c28e51933c0f9585c192130ffb3938`
+- Before flashing, the full 16 MB flash was backed up to `~/mosaico-backup-20261228T151635Z.bin` (outside the repo), SHA-256 `4e59cc5b27d8a9284fef81462d4d5a256a554337308b39279021976b7eda5edc`. Restore: `esptool write-flash 0 <file>`.
+- iPhone Bluetooth off.
+- Run 1 (`esp32-probe-20261228T152852Z`): ACL `hcif conn complete st 0x4` (Page Timeout); SDP failed; nothing sent. The printer was probably off (auto power-off).
+- Run 2 (`esp32-probe-20261228T153049Z`), times in ms since boot:
+
+  | ms | Event |
+  |---|---|
+  | 17610 | ACL up (status 0) |
+  | 17728 | SDP: 1 record, scn **1**, name "SerialPort" |
+  | 18057 | Authentication complete (SSP just works, first pairing with this ESP32) |
+  | 18253 | RFCOMM open (sec none) |
+  | **18254** | **RX 8 B `64 00 00 00 00 00 00 00`**: PPVP type 0x64, p1=0, no payload |
+  | 23473 | Sniff request rejected by printer (HCI status 0x24); link stays active |
+  | 38295 | Host closes after 20.0 s; the printer never dropped the link |
+
+- SHA-256:
 
   | File | SHA-256 |
   |---|---|
-  | `download/com.prinics.kodak.photoprinter.xapk` | `72154e66b5cbdb3f533ab62e0d135bb931ef4e48d0c068d5dbbdd5bbc18701eb` |
-  | `xapk/com.prinics.kodak.photoprinter.apk` | `f86b9ea742fa702ba346a84857c87ac26aad38885dd0a442d8709bc12644ee6b` |
-  | `xapk/config.arm64_v8a.apk` | `d9d18f2afb21ba67348d664ce38d8b161010980e6e0970cb872acf1c09c7235c` |
+  | run 2 `.bin` (8 B) | `26ab39150b6330152576e4c7fa7e0caa804b5e9db0476a3e48e6b53f1cda8279` |
+  | run 2 `.log` | `7835597b114b5b7c8d24da1ec8c4073bdb68f76e782a3e7ff8e1c1854f659e5d` |
+  | run 2 `.json` | `a17ad83367817571ad8004fa9cdc0e0ca72a220ea8cf4861a8d7529dd225268d` |
+  | run 1 `.log` / `.json` | `abd1e9dd…18df` / `ccaecfb1…2902` |
 
-- Observations: see `PROTOCOL_NOTES.md`.
-  - The app supports both SPP and BLE.
-  - Payload is a 640×1024 RGB JPEG.
-  - No application-layer encryption was found.
-- Decompilation gaps:
-  - `PrintService.n()` and `PrintService.s()` were not decompiled.
-  - The dispatch switch in `m.run()` is unreliable.
-  - `PrintService.n()` was re-exported with `jadx -m fallback` to a session-local scratch directory. Regenerate it if needed.
-- Interpretation: strong lead for protocol structure; not evidence of P210R behavior.
-- Confidence: Likely (code-derived)
-- Next experiment: 001, iPhone + PacketLogger capture of discovery, connect, and one print.
+- Interpretation:
+  - **The SPP channel speaks raw PPVP to a non-Apple host.** The printer starts with a `0x64` p1=0 frame 1 ms after the channel opens. Towards the Mac it sent nothing and its radio went quiet (Exp 003–008), so the printer treats Apple hosts differently [INFERRED].
+  - The Android app answers a received `0x64` with `64 01 00 00 00 00 00 00` (`d((byte)100, 1, 0, 0, null)`, `p140s5/m.java` ~1510; the jadx control flow there is damaged) [INFERRED].
+  - With no reply, the printer sent nothing more for 20 s and kept the link up.
+- Confidence: Confirmed (frame bytes, link stability); Inferred (meaning of 0x64 and the expected reply)
+- Next experiment: 010, reply `64 01 00 00 00 00 00 00` once to the printer's `0x64` and listen for the `0x02` info frame. Needs approval: a host→printer write.
 
-## Experiment 001 — Baseline discovery
+## Experiment 010 — Hello reply over SPP from ESP32-S31
 
-- Date/time: 2026-12-28T10:03:51Z (UTC)
-- Printer model label: not photographed. The iAP2 identification reports model `P210R`.
-- Printer firmware: iAP2 `1.02.0` (hardware `1.0.0`); PPVP info frame `6.4`
-- Printer power state: on. The printer-off baseline was **not** captured; the printer was already on.
-- Host OS: macOS 26.6.2, Apple Silicon
-- Procedure: passive BLE scan, `tools/ble_scan.py --seconds 20`
-- Observations:
-  - 32 BLE advertisers were seen; none was the printer.
-  - No `Prinics`/`Kodak` name and no `9877e0cb` service.
-  - The 19 unnamed advertisers were Apple, Microsoft, Bose and Google devices.
-- Capture file(s): `captures/bluetooth/ble-scan-printer-on-20261228T100351Z.txt`
-- SHA-256: `6e66da5510ffe35b570b32258c92372147774c7f779dbaaf5ee738858af70b49`
-- Interpretation: the printer does not advertise BLE while idle. This is consistent with a Classic-only link, which Experiment 002 confirmed.
-- Confidence: Likely. A single scan cannot prove BLE is absent.
-- Next experiment: 002
+- Date/time: 2026-12-28T15:34:57Z (UTC). Approved by the user before the run.
+- Firmware: as Exp 009 plus `CONFIG_P210R_PROBE_HELLO_REPLY=y` (one `64 01 00 00 00 00 00 00` after a received `64 00 …`); `p210r_spp_probe.bin` SHA-256 `3e63e4d3fa92d2161f62d0fb206b5ea4ddc69f696996793f5e561782dece62dd`
+- Run `esp32-probe-20261228T153457Z`, times in ms since boot:
 
-## Experiment 002 — Official app print transaction
+  | ms | Dir | Bytes / event |
+  |---|---|---|
+  | 7392 | — | ACL up; SDP: scn **2** "SerialPort" (it was 1 in Exp 009) |
+  | 7742 | — | RFCOMM open |
+  | 7743 | ← | `64 00 00 00 00 00 00 00` (hello) |
+  | 7744 | → | `64 01 00 00 00 00 00 00` (hello reply, write status 0) |
+  | **7760** | ← | **`02 06 04 34 00 00 00 20` + 32 B `00 03 07 01 00…00`**: info frame, firmware 6.4, type id 52 |
+  | 12973 | — | sniff rejected (0x24), link stays up |
+  | 27785 | — | host close after 20.0 s; no more printer frames |
 
-- Date/time: trace started 2026-12-28T10:10:20Z (UTC); print done at about 10:22Z
-- Test image description: `captures/app_transactions/test-rgbw-640x1024.png`
-  - Four horizontal bands, top to bottom: red, green, blue, white.
-  - Black 64 px squares on the left edge.
-  - SHA-256 `fb5894e414f0b2106dada80b16d884c1bc8d2503bfe69ef208d09aedcc8cb1d1`
-- Printer model/firmware: P210R; firmware as in Experiment 001. Device name `Kodak Instant - XXXX`. The full address and the serial number are kept out of this log; they are in the git-ignored capture.
-- App/version: KODAK Photo Printer for iOS 6.0.2
-- Phone/OS: iPhone12,5, iOS 27.2.1, with the Apple Bluetooth logging profile (needs a reboot to take effect)
-- Procedure:
-  1. PacketLogger 26.0.0 → New iOS Trace, with the app already connected.
-  2. Print 1 copy, no edits.
-  3. The app reported "請檢查墨水匣" (check cartridge). The ribbon cartridge was replaced and the job completed.
-  4. PacketLogger saved the trace under its default name in the home folder; it was copied into the repo unchanged.
-- Observations: see `PROTOCOL_NOTES.md` section D.
-  - Classic BR/EDR; iAP2 over RFCOMM with MFi authentication; EA protocol `com.prinics.ppvp3`.
-  - The PPVP 8-byte framing is confirmed in both directions.
-  - The image is a 640×1024 q≈97 4:4:4 JPEG, rotated 180°, and pulled by the printer in 30720-byte chunks.
-  - Error codes 20 and 22 were observed live.
-- Capture file(s), raw, git-ignored:
+- User observation: **blue LED turned on** during this session (it stayed off in Exp 003–009).
+- The info payload has the same layout as on iOS (Exp 002: `00 02 F7 01 00…`): byte 0 = 0, bytes 1–2 = battery raw BE (0x0307 = 775 here, 0x02F7 on iOS), byte 3 = 1.
+- SHA-256:
 
   | File | SHA-256 |
   |---|---|
-  | `captures/bluetooth/ios-print-001.pklg` | `2b631ac50ef1cbfe799d7664d8a400d25607f067b5730bcebdb9c430546ccb18` |
+  | `.bin` (48 B) | `dbb816c252968591afdd75012b99f25f74d05a9cacaacbc677c25a1d6b0d357d` |
+  | `.log` | `c5e16387d3b764d2b8b632bda33ad2591091e881193e52bb9652c9214fe906ce` |
+  | `.json` | `32e566344f1e5e17214b562b0e862bca6477d901e3187b003c529dd925fef504` |
 
-- Derived files (`captures/bluetooth/analysis/`), regenerable with the `tools/` pipeline:
-
-  | File | SHA-256 |
-  |---|---|
-  | `ios-print-001.h00B.dlci2.tx.bin` | `9664303d2feb206434ce65130dfe9843421396e63e0bffb3b3d2bdec2bf47657` |
-  | `ios-print-001.h00B.dlci2.rx.bin` | `d0b4d72081e6461ba06a8e9f67c3b579369d7dbbfcae90a0faf55c76918ace16` |
-  | `ios-print-001.tx.ea.bin` | `7ca424dce429dad0c13c13b5d3ccb5f8583488bdeaf103e12de0c242db57efe5` |
-  | `ios-print-001.rx.ea.bin` (`--ea-strip 3`) | `41059f79f9fa40c5cb2cc780709e2a99117df6f0a12b4cd76a54a28f9fd22ee0` |
-  | `ios-print-001.job.jpg` (tx frames 043+044) | `d53f64fe1e75bf4c1e49a3810ab93891415f8ec7b45855e1f5a577fc694b45b7` |
-
-- Interpretation: the application protocol matches the Android static analysis. iOS differs only in its transport wrapper (iAP2) and in small details (`0x02` p2, the 8-byte `0x05` body, the 180° rotation).
-- Confidence: Confirmed, for the iOS path on this unit
-- Next experiment: 003. Connect from macOS (IOBluetooth RFCOMM channel 1) and check whether the printer sends the PPVP info frame without iAP2. Read-only: send nothing until the info frame arrives.
+- Interpretation:
+  - SPP session handshake: printer `0x64/0` → host `0x64/1` → printer `0x02` info, 16 ms later. The blue LED marks this session state [INFERRED].
+  - The printer then waits; on iOS the host answered the info with `02 01 03 00` and polled with `0x03`.
+- Confidence: Confirmed
+- Next experiment: 011, answer the info with `02 01 03 00 00 00 00 00` (iOS, Exp 002), then send `0x03` keepalives and expect `04 01 BB BB` status. Needs approval.

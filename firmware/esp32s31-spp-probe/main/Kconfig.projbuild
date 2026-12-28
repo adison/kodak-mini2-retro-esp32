@@ -1,0 +1,36 @@
+menu "P210R SPP probe"
+    config P210R_PRINTER_BDADDR
+        string "Printer Bluetooth address (aa:bb:cc:dd:ee:ff)"
+        default ""
+        help
+            Put the real address in sdkconfig.printer (git-ignored), never in sdkconfig.defaults.
+
+    config P210R_LISTEN_SECONDS
+        int "Seconds to keep the SPP channel open"
+        range 5 120
+        default 20
+
+    config P210R_SEC_AUTHENTICATE
+        bool "Require authentication on the RFCOMM channel"
+        default n
+        help
+            Off mimics the Android app (createInsecureRfcommSocketToServiceRecord).
+
+    config P210R_PROBE_KEEPALIVE3
+        bool "Send the fixed PPVP keepalive 03 00 00 00 00 00 00 00 at 5, 10 and 15 s"
+        default n
+        help
+            The only frame this firmware can send. Leave off for the listen-only run;
+            enable only after the user approves the write experiment.
+    config P210R_PROBE_HELLO_REPLY
+        bool "Answer the printer's 64 00 hello once with 64 01 00 00 00 00 00 00"
+        default n
+        help
+            Mirrors the Android app's d((byte)100, 1, 0, 0, null). Sent at most once per
+            connection, only after a received frame starting 64 00. Needs user approval.
+    config P210R_PROBE_INFO_REPLY
+        bool "Answer the printer's 02 info frame once with 02 01 03 00 00 00 00 00"
+        default n
+        help
+            The reply the iOS app sent in Exp 002. Needs user approval.
+endmenu

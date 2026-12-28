@@ -1,0 +1,6 @@
+## IDF Component Manager Manifest File
+dependencies:
+  # USB CDC console: the Mosaico USB connector is wired to USB-OTG (UTMI PHY),
+  # so logs must go through TinyUSB CDC (same as IDF example tusb_console).
+  espressif/esp_tinyusb:
+    version: "^2.0.1~1"

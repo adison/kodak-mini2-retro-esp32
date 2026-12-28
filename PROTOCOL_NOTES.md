@@ -182,7 +182,7 @@ Source: `captures/bluetooth/ios-print-001.pklg`. Parsed with `tools/pklg_extract
 |---|---|
 | Link | Bluetooth Classic BR/EDR, bonded in iOS Settings. No BLE advertisement was seen from the printer. |
 | Device name | `Kodak Instant - XXXX`, where XXXX = last 2 bytes of the BD_ADDR |
-| SDP | Record "Serial Port" (UUID 0x1101) on RFCOMM channel 1. Apple iAP2 record (`00000000-deca-fade-deca-deafdecacaff`) on RFCOMM channel 15. |
+| SDP | Record "Serial Port" (UUID 0x1101, handle `0x0001000F`): RFCOMM channel **1** in the iOS trace, **2** when queried from macOS (Exp 003). The channel is not fixed; always read it from SDP. Apple iAP2 record (`00000000-deca-fade-deca-deafdecacaff`) on RFCOMM channel 15. |
 | iOS path | iAP2 over RFCOMM DLCI 2. **MFi authentication** (certificate + challenge). EA protocol `com.prinics.ppvp3`. |
 | iAP2 sessions | 10 = control, 11 = External Accessory. All checksums valid. |
 | Quirk | Every printer→host EA packet carries one extra `0x00` after the 2-byte EA session id. Host→printer packets do not. |
@@ -190,8 +190,8 @@ Source: `captures/bluetooth/ios-print-001.pklg`. Parsed with `tools/pklg_extract
 | PPVP info frame | firmware `6.4`, printer type id **52** |
 
 Implication for ESP32 [INFERRED]:
-- Use plain SPP to the "Serial Port" record (channel 1) and send PPVP frames directly. This is the Android path and needs no MFi.
-- **Not yet verified**: whether channel 1 accepts raw PPVP. The printer may auto-detect iAP2 by its `FF 55 02 00 EE 10` sync and treat anything else as raw.
+- Use plain SPP to the "Serial Port" record (channel from SDP) and send PPVP frames directly. This is the Android path and needs no MFi.
+- **Confirmed (Exp 009)**: the SPP channel speaks raw PPVP to an ESP32-S31 host. The printer sends `0x64` p1=0 first. A macOS host gets nothing (the printer probably detects Apple hosts and expects iAP2) [INFERRED].
 
 ### PPVP framing
 
@@ -233,7 +233,7 @@ Other observations:
 
 ## Open items
 
-1. Does RFCOMM channel 1 accept raw PPVP from a non-Apple host? Test with a macOS or ESP32 SPP client. This is the PoC gate.
+1. SPP from a non-Apple host: **raw PPVP confirmed** (Exp 009, ESP32-S31). The printer opens with `64 00 00 00 00 00 00 00` 1 ms after RFCOMM open; the Android app answers `64 01 …` [INFERRED]. From macOS the printer stays silent and its radio drops (Exp 003–008). Exp 010: host reply `64 01 …` makes the printer send the `0x02` info frame (fw 6.4, type 52) 16 ms later and turns the blue LED on. Next: info reply + keepalive (Exp 011).
 2. Does the printer accept a JPEG from a non-Prinics encoder: different quantization, no padding, or 4:2:0?
 3. Is the 180° rotation required? Check the physical print orientation against the trace.
 4. What do status body[0] (1 byte), body[7] values 5 and 6, and the type `0x32` fields mean?
