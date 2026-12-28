@@ -1,0 +1,9 @@
+dependencies:
+  idf:
+    version: ">=6.2"
+  esp-mosaico-bsp:
+    path: ../../third_party/esp-mosaico-bsp/components/esp-mosaico-bsp
+  mosaico_module_camera:
+    path: ../../third_party/esp-mosaico-bsp/components/mosaico_module_camera
+  espressif/esp_tinyusb:
+    version: "^2.0.1~1"

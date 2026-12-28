@@ -1,0 +1,31 @@
+menu "P210R camera printer"
+    config P210R_PRINTER_BDADDR
+        string "Printer Bluetooth address (aa:bb:cc:dd:ee:ff)"
+        default ""
+        help
+            Put the real address in sdkconfig.printer (git-ignored), never in sdkconfig.defaults.
+
+    config P210R_CAM_PRINT_ENABLED
+        bool "Really print (off = dry run: encode and dump the JPEG over USB only)"
+        default n
+        help
+            Dry run lets tools/jpeg_compare.py check the job before any sheet is used.
+
+    config P210R_CAM_DUMP_JPEG
+        bool "Dump every print job JPEG over the USB console (JPEG lines)"
+        default y
+
+    config P210R_CAM_JPEG_QUALITY
+        int "Print JPEG quality (1-100)"
+        range 1 100
+        default 97
+        help
+            97 gives the same quantization tables as the iOS app (Exp 014a).
+
+    config P210R_CAM_MIRROR
+        bool "Mirror the image (preview and print)"
+        default n
+        help
+            The BSP preview example mirrors; with the SC101IOT that shows the scene
+            left-right reversed (user check, Exp 015).
+endmenu

@@ -1,0 +1,3 @@
+[submodule "firmware/third_party/esp-mosaico-bsp"]
+	path = firmware/third_party/esp-mosaico-bsp
+	url = https://github.com/esp-mosaico/esp-mosaico-bsp.git

@@ -51,6 +51,18 @@ menu "P210R SPP probe"
             answer each 08 pull with 09 + the exact iOS image bytes (job/job.bin),
             keepalive every 3 s, close 2 s after status 04 06 (done). Needs user approval.
 
+    config P210R_JPEG_SELFTEST
+        bool "Exp 014a: hardware-JPEG self-test (no Bluetooth, no printing)"
+        default n
+        help
+            Encodes the RGBW test pattern like the iOS app (640x1024, rotated 180 deg,
+            4:4:4, zero-padded to 1 KiB) and dumps it as JPEG lines for tools/jpeg_compare.py.
+    config P210R_JPEG_QUALITY
+        int "JPEG quality for the self-test (1-100)"
+        range 1 100
+        default 97
+        depends on P210R_JPEG_SELFTEST
+
     choice P210R_MOSAICO_REV
         prompt "ESP-Mosaico CoreBoard revision (LCD_SCL/LCD_RST pins differ)"
         default P210R_MOSAICO_V1_2

@@ -32,6 +32,8 @@
 #include "board.h"
 #include "spp_tx.h"
 #include "print_job.h"
+#include "probe_print.h"
+#include "jpeg_selftest.h"
 
 #ifdef CONFIG_P210R_SEC_AUTHENTICATE
 #define SEC_AUTH 1
@@ -203,7 +205,7 @@ static void probe_task(void *arg)
     }
 #if PROBE_PRINT
     (void)KEEPALIVE;
-    log_line("PRINT_RESULT", "done=%d", print_run());
+    log_line("PRINT_RESULT", "done=%d", probe_print_run());
 #elif PROBE_PHASED
     (void)KEEPALIVE;
     phases_run(s_handle, s_open_ms, wait_until_ms);
@@ -269,6 +271,10 @@ void app_main(void)
              CONFIG_P210R_LISTEN_SECONDS, SEC_AUTH, PROBE_KEEPALIVE3, PROBE_HELLO_REPLY, PROBE_INFO_REPLY,
              PROBE_PHASED, PROBE_PRINT);
     replies_set_deferred(PROBE_PHASED);
+#ifdef CONFIG_P210R_JPEG_SELFTEST
+    jpeg_selftest_run();          /* Exp 014a: no Bluetooth, no printing */
+    return;
+#endif
     if (!board_parse_bdaddr(CONFIG_P210R_PRINTER_BDADDR, s_peer)) {
         log_line("ERR", "P210R_PRINTER_BDADDR not set or invalid; put it in sdkconfig.printer");
         log_line("DONE", "result=config_error");

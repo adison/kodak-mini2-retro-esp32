@@ -175,3 +175,61 @@ Experiments 000–008 are in `EVIDENCE_LOG_part1.md`: 000 APK static analysis, 0
 - Print quality (user check): colors normal, no banding or stripes.
 - Confidence: Confirmed (one print)
 - Next experiment: 014, print our own JPEG (not the iOS bytes), for example with a fresh token and our own encoder. Needs approval: it consumes one sheet.
+
+## Experiment 014a — ESP32-S31 hardware JPEG vs the iOS job (file comparison only, no printing)
+
+- Date/time: 2026-12-28T16:35:24Z (UTC). The user asked for a format comparison without a print.
+- Firmware: `CONFIG_P210R_JPEG_SELFTEST` (overlay `sdkconfig.selftest`); Bluetooth not started.
+  - The source RGBW pattern is generated on the device and rotated 180°.
+  - Encoded by the S31 hardware encoder (`esp_driver_jpeg`): RGB888 input, 4:4:4, quality 97.
+  - Zero-padded to 1 KiB and dumped as hex.
+  - Encode time 22 ms.
+- Tool: `tools/jpeg_compare.py captures/bluetooth/analysis/ios-print-001.job.jpg captures/esp32/esp32-probe-20261228T163524Z.log`
+- Result:
+
+  | Item | iOS job | ESP32 HW encoder | Same |
+  |---|---|---|---|
+  | Frame | SOF0 baseline, 640 × 1024, 4:4:4 | same | yes |
+  | APP0 | JFIF 1.01, aspect 1:1 | same | yes |
+  | Quantization tables | 2 tables in one DQT segment | **byte-identical tables**, split into 2 DQT segments | tables yes, layout no |
+  | Huffman tables | 4 Annex K standard tables in one DHT segment | the same 4 standard tables in 4 DHT segments | tables yes, layout no |
+  | COM | none | 13-byte COM of zeros | no |
+  | JPEG length | 36 278 B (padded 36 864) | 19 290 B (padded 19 456) | no |
+  | Decoded colors (`sips`) | white 255, R/G/B 253–255 | max difference 2 | yes (≤ 2) |
+
+- SHA-256: `.log` `81364287ce03222dc9fafb8beb9b6a118200d408b3e4190bfe4c0078837fbce6`; rebuilt JPEG `exp014a-esp32-hwjpeg-q97.jpg` `92f2936ec849c51374ce009365aa2ed0597e97d052e32a570fa344b6a22b7a27`
+- Interpretation:
+  - The coding parameters are identical. Only the marker layout (segment split, extra COM) and the scan length differ.
+  - Both images decode flat (no noise), so the scan-length difference comes from the encoders; cause Unknown.
+  - Print acceptance of the ESP32 file is **not verified** (no print by request).
+  - Low-risk mitigation: rewrite the header to the iOS layout (one DQT, one DHT, no COM) before sending.
+- Correction: decoded with `sips`, the iOS job is full scale (white 255). The earlier note "full scale became about 233–235" has no recorded evidence and is contradicted.
+- Confidence: Confirmed (file comparison)
+
+## Experiment 015 — Camera app dry run and DVP byte-phase errors (no print)
+
+- Date/time: 2026-12-28T16:51Z–17:03Z (UTC). Firmware `firmware/p210r-camera`, dry run (`P210R_CAM_PRINT_ENABLED=n`); the printer was not contacted.
+- Hardware: Mosaico V1.2, camera module V1.4 (SC101IOT, pid 0xda4a) in the left slot, 1280x720 UYVY at 15.6 fps (measured).
+- 015a (log `esp32-probe-20261228T165148Z.log`, SHA-256 prefix `53dddd07b6ceadf4`):
+  - Touch: SHOOT, RETAKE and PRINT all registered.
+  - Three print jobs dumped: 470016, 353280 and 429056 B. All have the iOS header layout (SOI APP0 DQT SOF0 DHT SOS EOI), 640x1024 4:4:4, and are padded to 1 KiB.
+  - 2 of the 3 stills turn green/magenta with fine horizontal lines from a point on (about 60% and 42% across the upright print). The user saw the same rainbow stripes on the left half of the preview.
+  - Reading [INFERRED]: a one-byte UYVY phase slip in the DVP capture.
+  - Both BSP patches (SC101IOT PCLK delay step 0, IDF DVP frame stability) were applied by the BSP CMake; the IDF patch edits `$IDF_PATH/components/esp_driver_cam/dvp/` (3 files).
+- 015b (log `esp32-probe-20261228T170038Z.log`, SHA-256 prefix `0dc8525dcee4eb53`), with the new `uyvy_check` detector (every 4th row):
+  - 240 of 2805 frames had a phase slip (8.6%), spread evenly over both capture buffers (113 / 124).
+  - First bad row (sensor rows, 72-row buckets): 0–143: 0; 144–359: 38; 360–575: 12; 576–647: 38; 648–719: 149. The slips cluster at the end of the frame and never start in the first 144 rows.
+  - Broken frames are now dropped in preview, and SHOOT retries until it gets a clean frame.
+- 015c (log `esp32-probe-20261228T171437Z.log`): mirroring off (the user confirmed left/right is now correct), visible rows only, 2 or more swapped rows reject a frame.
+  - 229 of 2100 frames were bad (10.9%). Slip starts moved to rows 440–679; with mirroring on they had been at rows 648–719.
+  - The user still saw stripes at the far left. Those are slips that start in the last visible rows, so only 1 sampled row is swapped and the frame passes.
+  - Fix: check the whole frame. A slip runs on into the 40 cropped rows.
+- 015d (log `esp32-probe-20261228T171847Z.log`): whole-frame check.
+  - 250 of 1200 frames were bad (21%). The user saw stripes at the far left when the scene darkened quickly.
+  - Some bad frames had 70–103 of 180 rows marked flat. Dark rows were skipped as too flat, so slips there went undetected.
+  - Fix: decide flat rows by level. A dark row has low Y and U/V near 128, and a slip swaps them.
+- 015e (log `esp32-probe-20261228T172229Z.log`): with the level test, the user saw no stripes and no stalls, including when the lens was covered and uncovered.
+- Changing the mirroring (PPA read order) or the scene brightness changes both the slip rate and where slips start. The cause is more likely PSRAM bandwidth contention or exposure timing than a fixed hardware fault [INFERRED].
+- Print job size: 350–470 KB, vs 36 KB from the iOS app. Printer acceptance of jobs this large is **not verified**.
+- Confidence: Confirmed (rates and positions); cause Unknown (PCLK timing vs PSRAM contention not yet separated).
+- Next: A/B test with the display paused, and try PCLK delay steps 1–3.

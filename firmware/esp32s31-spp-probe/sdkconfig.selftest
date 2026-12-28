@@ -1,0 +1,3 @@
+# Exp 014a overlay: hardware-JPEG self-test, no Bluetooth, no printing
+CONFIG_P210R_JPEG_SELFTEST=y
+CONFIG_P210R_JPEG_QUALITY=97

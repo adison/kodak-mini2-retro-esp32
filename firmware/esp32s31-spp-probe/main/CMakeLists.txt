@@ -8,8 +8,8 @@ if(CONFIG_P210R_PROBE_PRINT)
     set(embed "${job_bin}")
 endif()
 
-idf_component_register(SRCS "main.c" "board.c" "probe_log.c" "replies.c" "phases.c" "spp_tx.c" "print_job.c"
-                            "display.c" "font5x7.c"
-                    PRIV_REQUIRES bt nvs_flash esp_timer esp_lcd esp_driver_spi esp_driver_gpio
+idf_component_register(SRCS "main.c" "board.c" "replies.c" "phases.c" "probe_print.c" "jpeg_selftest.c"
+                            "display.c"
+                    PRIV_REQUIRES p210r_spp bt nvs_flash esp_timer esp_lcd esp_driver_spi esp_driver_gpio esp_driver_jpeg
                     INCLUDE_DIRS "."
                     EMBED_FILES ${embed})
