@@ -135,3 +135,43 @@ Experiments 000–008 are in `EVIDENCE_LOG_part1.md`: 000 APK static analysis, 0
   - Exp 010 agrees. Exp 011 (no LED reported) conflicts; possibly the LED was missed in a 20 s run with no on-screen cue [UNVERIFIED].
 - Confidence: Likely (one phased run; repeat once to confirm)
 - Next experiment: 013, print replay (Exp 002 job). Needs approval: it consumes one sheet.
+
+## Experiment 013 — Print replay of the iOS job from ESP32-S31
+
+- Date/time: 2026-12-28T16:10:13Z (attempt 1) and 16:13:46Z (attempt 2), UTC. Approved by the user; one sheet used.
+- Firmware: `print_job.c` replays the Exp 002 iOS frames:
+  - `05 01 00 00` + `00009000 0732e48e`, then `07`.
+  - Each `08` pull is answered with `09` + the exact 36864-byte iOS payload (`job/job.bin`, SHA-256 `d53f64fe1e75bf4c1e49a3810ab93891415f8ec7b45855e1f5a577fc694b45b7`).
+  - Keepalive every 3 s.
+  - Writes go through `spp_tx.c`.
+- **Attempt 1 (`T161013Z`): failed, no print.**
+  - Handshake, `05` → ACK `01 05 01 00`, `07` → pull `off 0 len 32768`.
+  - RFCOMM accepted only part of 12 writes while congested (`len=490/980` of 990), and the firmware did not re-send the rest. About 4 KB was lost.
+  - The printer then waited for the rest, taking the keepalives as image bytes, and answered nothing.
+  - At 128.6 s it sent **`65 01 00 00 00 00 00 00`** on its own (about 110 s after the stall).
+  - The board was powered off. The logger crashed on the disconnect (fixed); `.bin`/`.json` were rebuilt with `--from-log`.
+  - SHA-256: `.log` `f52201174050394565193bd76ad8636913d0ca2058e1e9b5ed90179d71e6012a`; `.bin` `793bdce3bbb31ab1568c1c5bbd2dd09bdd23315af55c9a84ad67f2fd6fa55caf`; `.json` `1479b3c9cd88fb75e84ee52a4ecc7c80b9928ed433bfe013b95de53a9b84c600`
+- Fix: `spp_tx.c` reads the accepted length from `ESP_SPP_WRITE_EVT` and re-sends the remainder after congestion clears. Firmware SHA-256 `0d97bf3ed2d25e01ad169802796a91e4356db9f23b9481dd053a73de79a79c2f`.
+- **Attempt 2 (`T161346Z`): printed. The user confirmed the photo came out.** Printer power-cycled first. ms since boot:
+
+  | ms | Dir | Frame |
+  |---|---|---|
+  | 12255 / 12276 | → / ← | `05` start / ACK `01 05 01 00` |
+  | 12277 / 12309 | → / ← | `07` / pull `off 0 len 0x8000` (iOS got 0x7800: the pull size is the printer's choice) |
+  | 12333–12720 | → | `09` + 32768 B (1 partial write, re-sent) |
+  | 12675 | ← | pull `off 0x8000 len 0x1000` (sent while the first answer was still in flight) |
+  | 12720–12815 | → | `09` + 4096 B; 36864 B total in about 0.5 s |
+  | 12805–21287 | ← | `04 03 01 01` body[7] = FF, 05, 06 (pre-pass) and `32 12 3c 41` |
+  | 30984 / 46286 / 61623 / 77040 | ← | body[7] = 0 Y, 1 M, 2 C, 3 overcoat (about 15.4 s per pass) |
+  | 87510 | ← | `04 06 00 00` done (about 75 s after the transfer) |
+  | 88687 | ← | `04 01 02 ea …` + `27` (ready; body 0x27 after printing, as on iOS) |
+  | 89585 | — | host close |
+
+  - SHA-256: `.log` `bae2742e05909517aa68e06183e7d5758a5c9bfe6175a3df5f6b9918cc615d9a`; `.bin` (570 B) `841806b7927f8a25dbb1e973f90db694abbae190ed7e2e550d87b65e6c73785f`; `.json` `e0573fe5a2225266553cc162b6e22a8aac8027c9cd1b2f1094fc16ba772271e9`
+- Interpretation:
+  - **The ESP32-S31 prints on the P210R over plain SPP**, with no iAP2, no MFi and no authentication beyond SSP just-works.
+  - The iOS job token, image and frames work unchanged.
+- Print orientation (user check): with the edge that exits first as "top", the photo shows white at the top and the black squares on the right. That is the sent JPEG as is, so the printer does not rotate.
+- Print quality (user check): colors normal, no banding or stripes.
+- Confidence: Confirmed (one print)
+- Next experiment: 014, print our own JPEG (not the iOS bytes), for example with a fresh token and our own encoder. Needs approval: it consumes one sheet.

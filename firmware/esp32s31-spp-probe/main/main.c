@@ -25,14 +25,13 @@
 #include "esp_bt_main.h"
 #include "esp_gap_bt_api.h"
 #include "esp_spp_api.h"
-#include "tinyusb.h"
-#include "tinyusb_default_config.h"
-#include "tinyusb_cdc_acm.h"
-#include "tinyusb_console.h"
 #include "probe_log.h"
 #include "replies.h"
 #include "display.h"
 #include "phases.h"
+#include "board.h"
+#include "spp_tx.h"
+#include "print_job.h"
 
 #ifdef CONFIG_P210R_SEC_AUTHENTICATE
 #define SEC_AUTH 1
@@ -59,6 +58,11 @@
 #else
 #define PROBE_PHASED 0
 #endif
+#ifdef CONFIG_P210R_PROBE_PRINT
+#define PROBE_PRINT 1
+#else
+#define PROBE_PRINT 0
+#endif
 #define RED   RGB565(160, 0, 0)
 #define GRAY  RGB565(40, 40, 40)
 
@@ -72,22 +76,6 @@ static EventGroupHandle_t s_events;
 static esp_bd_addr_t s_peer;
 static uint32_t s_handle;
 static int64_t s_open_ms;
-
-static bool parse_bdaddr(const char *s, esp_bd_addr_t out)
-{
-    unsigned int b[6];
-    if (sscanf(s, "%x%*[:-]%x%*[:-]%x%*[:-]%x%*[:-]%x%*[:-]%x",
-               &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) != 6) {
-        return false;
-    }
-    for (int i = 0; i < 6; i++) {
-        if (b[i] > 0xFF) {
-            return false;
-        }
-        out[i] = (uint8_t)b[i];
-    }
-    return true;
-}
 
 static void spp_cb(esp_spp_cb_event_t event, esp_spp_cb_param_t *p)
 {
@@ -124,6 +112,8 @@ static void spp_cb(esp_spp_cb_event_t event, esp_spp_cb_param_t *p)
         if (p->open.status == ESP_SPP_SUCCESS) {
             s_handle = p->open.handle;
             replies_reset();
+            print_reset();
+            spp_tx_open(s_handle);
             s_open_ms = now_ms();
             xEventGroupSetBits(s_events, BIT_OPEN);
         } else {
@@ -132,17 +122,25 @@ static void spp_cb(esp_spp_cb_event_t event, esp_spp_cb_param_t *p)
         break;
     case ESP_SPP_DATA_IND_EVT:
         log_hex("RX", p->data_ind.data, p->data_ind.len);
+#if PROBE_PRINT
+        print_on_rx(p->data_ind.data, p->data_ind.len);
+#else
         replies_on_rx(p->data_ind.handle, p->data_ind.data, p->data_ind.len);
+#endif
         break;
     case ESP_SPP_WRITE_EVT:
         log_line("TX_DONE", "status=%d len=%d cong=%d", p->write.status, p->write.len, p->write.cong);
+        spp_tx_on_write(p->write.status, p->write.len, p->write.cong);
         break;
     case ESP_SPP_CONG_EVT:
         log_line("CONG", "cong=%d", p->cong.cong);
+        spp_tx_on_cong(p->cong.cong);
         break;
     case ESP_SPP_CLOSE_EVT:
         log_line("CLOSE", "status=%d by_remote=%d after_ms=%" PRId64, p->close.status, p->close.async,
                  s_open_ms ? now_ms() - s_open_ms : -1);
+        print_on_close();
+        spp_tx_on_close();
         xEventGroupSetBits(s_events, BIT_CLOSED);
         break;
     default:
@@ -184,7 +182,7 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *p)
 }
 
 /* Waits until t (ms since boot); returns false early if the link closed. */
-static bool wait_until_ms(int64_t t)
+static __attribute__((unused)) bool wait_until_ms(int64_t t)
 {
     while (now_ms() < t) {
         if (xEventGroupWaitBits(s_events, BIT_CLOSED, pdFALSE, pdFALSE, pdMS_TO_TICKS(50)) & BIT_CLOSED) {
@@ -203,7 +201,10 @@ static void probe_task(void *arg)
         screen_status(RED, "NO CONNECTION", "PRINTER OFF ?", "POWER CYCLE ME");
         vTaskDelete(NULL);
     }
-#if PROBE_PHASED
+#if PROBE_PRINT
+    (void)KEEPALIVE;
+    log_line("PRINT_RESULT", "done=%d", print_run());
+#elif PROBE_PHASED
     (void)KEEPALIVE;
     phases_run(s_handle, s_open_ms, wait_until_ms);
 #elif PROBE_KEEPALIVE3
@@ -219,7 +220,7 @@ static void probe_task(void *arg)
 #else
     (void)KEEPALIVE;
 #endif
-#if !PROBE_PHASED
+#if !PROBE_PHASED && !PROBE_PRINT
     wait_until_ms(s_open_ms + CONFIG_P210R_LISTEN_SECONDS * 1000);
 #endif
     bool by_printer = xEventGroupGetBits(s_events) & BIT_CLOSED;
@@ -258,38 +259,23 @@ static esp_err_t start_bt(void)
     return esp_spp_enhanced_init(&spp_cfg);
 }
 
-static void start_usb_console(void)
-{
-    const tinyusb_config_t tusb_cfg = TINYUSB_DEFAULT_CONFIG();
-    ESP_ERROR_CHECK(tinyusb_driver_install(&tusb_cfg));
-    tinyusb_config_cdcacm_t acm_cfg = {0};
-    ESP_ERROR_CHECK(tinyusb_cdcacm_init(&acm_cfg));
-    ESP_ERROR_CHECK(tinyusb_console_init(TINYUSB_CDC_ACM_0));
-    if (display_init()) {
-        screen_status(GRAY, "P210R PROBE", "WAITING FOR", "MAC LOGGER");
-    }
-    /* Wait (up to 120 s) until the host opens the port so no early line is lost. */
-    for (int i = 0; i < 1200 && !tud_cdc_n_connected(0); i++) {
-        vTaskDelay(pdMS_TO_TICKS(100));
-    }
-    vTaskDelay(pdMS_TO_TICKS(300));
-}
-
 void app_main(void)
 {
-    start_usb_console();
+    board_console_start();
+    spp_tx_init();
+    print_init();
     s_events = xEventGroupCreate();
-    log_line("BOOT", "listen_s=%d sec_auth=%d keepalive3=%d hello_reply=%d info_reply=%d phased=%d",
+    log_line("BOOT", "listen_s=%d sec_auth=%d keepalive3=%d hello_reply=%d info_reply=%d phased=%d print=%d",
              CONFIG_P210R_LISTEN_SECONDS, SEC_AUTH, PROBE_KEEPALIVE3, PROBE_HELLO_REPLY, PROBE_INFO_REPLY,
-             PROBE_PHASED);
+             PROBE_PHASED, PROBE_PRINT);
     replies_set_deferred(PROBE_PHASED);
-    if (!parse_bdaddr(CONFIG_P210R_PRINTER_BDADDR, s_peer)) {
+    if (!board_parse_bdaddr(CONFIG_P210R_PRINTER_BDADDR, s_peer)) {
         log_line("ERR", "P210R_PRINTER_BDADDR not set or invalid; put it in sdkconfig.printer");
         log_line("DONE", "result=config_error");
         return;
     }
     screen_status(GRAY, "CONNECTING", "TO PRINTER", "VIA SPP");
-    xTaskCreate(probe_task, "probe", 4096, NULL, 5, NULL);
+    xTaskCreate(probe_task, "probe", 6144, NULL, 5, NULL);
     esp_err_t r = start_bt();
     if (r != ESP_OK) {
         log_line("ERR", "spp init failed: %s", esp_err_to_name(r));

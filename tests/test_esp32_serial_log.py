@@ -58,3 +58,27 @@ class MaskTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WriteOutputsTest(unittest.TestCase):
+    def test_cut_off_session_still_writes_bin_and_json(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            log = out / "s.log"
+            log.write_text("\n".join(SESSION[:6]) + "\n", encoding="utf-8")
+            rc = m.write_outputs(out, "s", log, SESSION[:6], None, "p", "013")
+            self.assertEqual(rc, 4)   # no DONE line
+            self.assertEqual((out / "s.bin").read_bytes(), bytes.fromhex("020604340000000002f70100"))
+            self.assertEqual(json.loads((out / "s.json").read_text())["experiment"], "013")
+
+    def test_never_overwrites_existing_outputs(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            log = out / "s.log"
+            log.write_text("x\n", encoding="utf-8")
+            (out / "s.bin").write_bytes(b"old")
+            with self.assertRaises(FileExistsError):
+                m.write_outputs(out, "s", log, SESSION, None, "p", "013")

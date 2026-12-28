@@ -42,6 +42,15 @@ menu "P210R SPP probe"
             at 1 s and 6 s into phase C. The screen shows the expected blue LED per phase.
             Overrides P210R_LISTEN_SECONDS and P210R_PROBE_KEEPALIVE3.
 
+    config P210R_PROBE_PRINT
+        bool "Exp 013: replay the iOS print job (consumes one sheet)"
+        default n
+        depends on !P210R_PROBE_PHASED
+        help
+            Handshake, then 05 start (copies 1, len 0x9000, iOS job token), 07 begin,
+            answer each 08 pull with 09 + the exact iOS image bytes (job/job.bin),
+            keepalive every 3 s, close 2 s after status 04 06 (done). Needs user approval.
+
     choice P210R_MOSAICO_REV
         prompt "ESP-Mosaico CoreBoard revision (LCD_SCL/LCD_RST pins differ)"
         default P210R_MOSAICO_V1_2

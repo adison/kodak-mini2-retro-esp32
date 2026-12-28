@@ -107,7 +107,16 @@ def main() -> int:
     ap.add_argument("--timeout", type=float, default=120.0, help="give up after this many seconds")
     ap.add_argument("--reset", action="store_true", help="pulse RTS to reboot the board before reading")
     ap.add_argument("--out-dir", default="captures/esp32")
+    ap.add_argument("--experiment", default="009", help="experiment number recorded in the .json")
+    ap.add_argument("--from-log", help="rebuild .bin/.json from an existing .log instead of reading a port")
     a = ap.parse_args()
+
+    if a.from_log:
+        log_path = Path(a.from_log)
+        lines = [l.split(" ", 1)[1] if " " in l else l
+                 for l in log_path.read_text(encoding="utf-8").splitlines()]
+        stem = log_path.name.removesuffix(".log")
+        return write_outputs(log_path.parent, stem, log_path, lines, None, "(from log)", a.experiment)
 
     import serial  # pyserial; imported here so tests run without it
 
@@ -124,7 +133,13 @@ def main() -> int:
             reset_board(port)
         deadline = time.monotonic() + a.timeout
         while time.monotonic() < deadline:
-            chunk = port.readline()
+            try:
+                chunk = port.readline()
+            except serial.SerialException as e:
+                print(f"Observed: serial read failed ({e}). Possible cause: the board was powered off or "
+                      "rebooted. Do: outputs are still written below; power the board on to rerun.",
+                      file=sys.stderr)
+                break
             if not chunk:
                 continue
             line = mask_macs(chunk.decode("utf-8", errors="replace").rstrip("\r\n"))
@@ -135,27 +150,33 @@ def main() -> int:
             if line.startswith("P210R,") and ",DONE," in line:
                 break
 
+    return write_outputs(out_dir, f"esp32-probe-{stamp}", log_path, raw_lines, started, a.port, a.experiment)
+
+
+def write_outputs(out_dir: Path, stem: str, log_path: Path, raw_lines: list, started, port: str,
+                  experiment: str) -> int:
+    """Writes <stem>.bin (RX bytes) and <stem>.json (summary); never overwrites."""
     result = collect(raw_lines)
     rx = bytes(result["rx"])
-    bin_path = out_dir / f"esp32-probe-{stamp}.bin"
+    bin_path = out_dir / f"{stem}.bin"
     with open(bin_path, "xb") as f:
         f.write(rx)
-    meta = {"experiment": "009", "tool": "esp32_serial_log.py", "started_utc": started, "ended_utc": utc_now(),
-            "port": a.port, "done": result["done"], "events": result["events"], "tx": result["tx"],
-            "rx_bytes": len(rx), "rx_sha256": hashlib.sha256(rx).hexdigest(),
+    meta = {"experiment": experiment, "tool": "esp32_serial_log.py", "started_utc": started,
+            "ended_utc": utc_now(), "port": port, "done": result["done"], "events": result["events"],
+            "tx": result["tx"], "rx_bytes": len(rx), "rx_sha256": hashlib.sha256(rx).hexdigest(),
             "log_sha256": hashlib.sha256(log_path.read_bytes()).hexdigest(), "ppvp": summarize(rx)}
-    json_path = out_dir / f"esp32-probe-{stamp}.json"
+    json_path = out_dir / f"{stem}.json"
     with open(json_path, "x", encoding="utf-8") as f:
         json.dump(meta, f, indent=2)
     print(f"wrote {log_path}\nwrote {bin_path} ({len(rx)} B)\nwrote {json_path}")
     print(f"PPVP frames: {len(meta['ppvp']['frames'])}, raw PPVP: {meta['ppvp']['is_raw_ppvp']}, "
           f"info: {meta['ppvp']['info']}")
     if result["done"] is None:
-        print("Observed: no DONE line before the timeout. Possible cause: board not running the probe "
-              "firmware, wrong port, or it rebooted. Do: check the .log, press reset, and rerun.", file=sys.stderr)
+        print("Observed: no DONE line in the log. Possible cause: the board was powered off, rebooted, or is "
+              "not running the probe firmware. Do: check the .log, power-cycle the board, and rerun.",
+              file=sys.stderr)
         return 4
     return 0 if rx else 3
-
 
 if __name__ == "__main__":
     sys.exit(main())

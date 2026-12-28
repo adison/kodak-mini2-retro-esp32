@@ -221,6 +221,8 @@ The 8-byte header from section A is **confirmed in both directions**: type, p1, 
 Other observations:
 - Type `0x32` frames: p1 = 15 or 19, p2 = 60, p3 = 65. Probably a temperature reading with two thresholds [GUESS].
 - The iOS app did **not** send `0x01`, `0x0B`, `0x64` or `0x65` in this capture.
+- ESP32 replay (Exp 013) **printed**. The pull size is the printer's choice: 0x8000 + 0x1000 to the ESP32, 0x7800 + 0x1800 to iOS. A second `08` can arrive before the first answer is complete.
+- When the transfer stalled (Exp 013 attempt 1), the printer sent `65 01 00 00` about 110 s later; this is probably giving up on the job [INFERRED].
 
 ### Image payload
 
@@ -228,13 +230,13 @@ Other observations:
 |---|---|
 | Format | Baseline JPEG (SOF0), JFIF, no ICC profile, 4:4:4, DQT values 1–2 (quality ≈ 97) |
 | Size | 640 × 1024, 36 276 B. Zero-padded to 36 864 B (0x9000), which is a 1 KiB multiple. The length in `0x05` is the padded length. |
-| Orientation | **Rotated 180°** compared with the source image (iOS app) |
+| Orientation | **Rotated 180°** compared with the source image (iOS app). The printer does not rotate: JPEG row 0 is printed at the edge that leaves the printer first (Exp 013, user check) |
 | Levels | Full-scale R/G/B/white became about 233–235. The app applies tone processing. |
 
 ## Open items
 
 1. SPP from a non-Apple host: **raw PPVP confirmed** (Exp 009, ESP32-S31). The printer opens with `64 00 00 00 00 00 00 00` 1 ms after RFCOMM open; the Android app answers `64 01 …` [INFERRED]. From macOS the printer stays silent and its radio drops (Exp 003–008). Exp 010: host reply `64 01 …` makes the printer send the `0x02` info frame (fw 6.4, type 52) 16 ms later. Blue LED turns on at the hello reply and off at close (Exp 012, Likely). Next: info reply + keepalive (Exp 011).
 2. Does the printer accept a JPEG from a non-Prinics encoder: different quantization, no padding, or 4:2:0?
-3. Is the 180° rotation required? Check the physical print orientation against the trace.
+3. ~~Is the 180° rotation required?~~ Answered (Exp 013): the printer prints the JPEG as sent, with row 0 at the edge that exits first. The app pre-rotates 180°, so the source image reads upright when the exit edge is held at the bottom [INFERRED]. Our encoder must also rotate 180° to match the app.
 4. What do status body[0] (1 byte), body[7] values 5 and 6, and the type `0x32` fields mean?
 5. BLE path (section B) was not observed on this unit; it is probably used by other models only.
