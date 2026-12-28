@@ -228,8 +228,28 @@ Experiments 000–008 are in `EVIDENCE_LOG_part1.md`: 000 APK static analysis, 0
   - 250 of 1200 frames were bad (21%). The user saw stripes at the far left when the scene darkened quickly.
   - Some bad frames had 70–103 of 180 rows marked flat. Dark rows were skipped as too flat, so slips there went undetected.
   - Fix: decide flat rows by level. A dark row has low Y and U/V near 128, and a slip swaps them.
-- 015e (log `esp32-probe-20261228T172229Z.log`): with the level test, the user saw no stripes and no stalls, including when the lens was covered and uncovered.
+- 015e (log `esp32-probe-20261228T172229Z.log`, SHA-256 prefix `f5f7ada109447450`): with the level test, 263 of 2400 frames were dropped (11%). The user saw no stripes and no stalls, including when the lens was covered and uncovered.
 - Changing the mirroring (PPA read order) or the scene brightness changes both the slip rate and where slips start. The cause is more likely PSRAM bandwidth contention or exposure timing than a fixed hardware fault [INFERRED].
 - Print job size: 350–470 KB, vs 36 KB from the iOS app. Printer acceptance of jobs this large is **not verified**.
 - Confidence: Confirmed (rates and positions); cause Unknown (PCLK timing vs PSRAM contention not yet separated).
 - Next: A/B test with the display paused, and try PCLK delay steps 1–3.
+
+## Experiment 016 — First print of a camera photo from the ESP32-S31
+
+- Date/time: 2026-12-28T17:25:37Z (UTC). Approved by the user ("commit，然後試印一張相機照片"). One sheet used.
+- Firmware `firmware/p210r-camera` with `P210R_CAM_PRINT_ENABLED=y`, JPEG quality 85, mirroring off, main task stack 8192.
+- Log `captures/esp32/esp32-probe-20261228T172523Z.log` (SHA-256 prefix `62d25e8a64187d46`).
+- Job: hardware JPEG 175931 B → normalized to 175898 B → padded to 176128 B (0x2B000). Token from `esp_random()`: 0x4bf140be. Encode took 71 ms.
+- Bluetooth started only after PRINT was tapped: SDP 0.46 s (scn 1), then the link was open 0.28 s later.
+- Timeline from OPEN:
+  - 0.157 s: ACK `01 05 01 00`.
+  - 0.19–2.21 s: six pulls, five of 0x8000 and a last one of 0x3000. 176128 B in about 2.2 s (about 80 KB/s). There were 159 partial RFCOMM writes, all re-sent.
+  - 2.35 s: pre-pass status ff, then 05 at 6.2 s and 06 at 9.3 s.
+  - Passes: Y at 18.8 s, M at 34.1 s, C at 49.5 s, overcoat at 64.8 s.
+  - 75.2 s: done `04 06`. The link closed at 77.3 s (`PRINT_RESULT done=1`).
+- No printer error (`04 04` / `04 05`) was seen.
+- User check: print done, colours normal.
+- Findings:
+  - The printer accepts a 176 KB job (4.8 times the iOS 36 KB job) and quantization tables at quality 85, which differ from the iOS tables. The pull size is still 0x8000, with a shorter last pull.
+  - A random job token works. The iOS token is not required.
+- Confidence: Confirmed

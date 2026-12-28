@@ -22,8 +22,6 @@
 #include "cam.h"
 #include "ui.h"
 
-static char s_status[24];
-
 static void console_start(void)
 {
     const tinyusb_config_t tusb_cfg = TINYUSB_DEFAULT_CONFIG();
@@ -103,9 +101,10 @@ static void do_print(const uint8_t peer[6], bool have_peer)
     dump_jpeg(jpeg, len);
 #endif
 #ifndef CONFIG_P210R_CAM_PRINT_ENABLED
-    snprintf(s_status, sizeof(s_status), "%" PRIu32 "KB", len / 1024);
+    char size_text[24];
+    snprintf(size_text, sizeof(size_text), "%" PRIu32 "KB", len / 1024);
     log_line("DRY_RUN", "job %" PRIu32 " bytes, not sent", len);
-    wait_tap(s_status, "DRY RUN NO PRINT");
+    wait_tap(size_text, "DRY RUN NO PRINT");
     return;
 #endif
     if (!have_peer) {

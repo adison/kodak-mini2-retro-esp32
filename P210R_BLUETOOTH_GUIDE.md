@@ -112,10 +112,12 @@ off 8   N B  payload
 | 編碼 | Baseline JPEG（SOF0）、JFIF、無 ICC / EXIF | Confirmed（官方檔可印） |
 | 尺寸 | 640 × 1024 直式 | Confirmed |
 | 色度取樣 | 4:4:4 | Confirmed（官方檔）；其他取樣未驗證 |
-| 品質 | 官方約 97（量化表最大值 7） | Confirmed（官方檔） |
+| 品質 | 官方約 97（量化表最大值 7）；品質 85 的量化表與官方不同，也能印 | Confirmed（官方檔、Exp 016） |
 | 方向 | **印表機不旋轉**：JPEG 第一列印在最先出紙的一端。官方 App 先轉 180° | Confirmed（Exp 013 目視） |
 | 長度 | 補零到 1 KiB 的倍數；`05` 中的長度 = 補零後長度 | Confirmed（官方檔） |
-| 非官方編碼器的 JPEG | S31 硬體編碼器品質 97：量化表、Huffman 表與官方檔逐位元組相同，僅 segment 切法與多一個 COM 不同（Exp 014a）；**尚未實際列印驗證** | [UNVERIFIED]（列印） |
+| 非官方編碼器的 JPEG | S31 硬體編碼器輸出，經 `jpeg_normalize()` 改成官方檔頭排列（一個 DQT、一個 DHT、無 COM）後，可正常列印，顏色正常（Exp 016）；未經改寫的原始輸出沒有測過 | Confirmed（Exp 016） |
+| 檔案大小 | 176 KB（官方檔的 4.8 倍）可以印，印表機仍每次拉 0x8000，最後一次拉較短；上限不明 | Confirmed（176 KB）；上限 Unknown |
+| Job token | `05` 主體後 4 bytes。用隨機值也可以印，不需要用官方的值 | Confirmed（Exp 016） |
 
 ## 7. 實作陷阱（踩過的坑）
 
