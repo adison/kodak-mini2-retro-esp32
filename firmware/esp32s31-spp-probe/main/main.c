@@ -31,6 +31,8 @@
 #include "tinyusb_console.h"
 #include "probe_log.h"
 #include "replies.h"
+#include "display.h"
+#include "phases.h"
 
 #ifdef CONFIG_P210R_SEC_AUTHENTICATE
 #define SEC_AUTH 1
@@ -52,6 +54,13 @@
 #else
 #define PROBE_KEEPALIVE3 0
 #endif
+#ifdef CONFIG_P210R_PROBE_PHASED
+#define PROBE_PHASED 1
+#else
+#define PROBE_PHASED 0
+#endif
+#define RED   RGB565(160, 0, 0)
+#define GRAY  RGB565(40, 40, 40)
 
 #define BIT_OPEN   BIT0
 #define BIT_CLOSED BIT1
@@ -174,13 +183,15 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *p)
     }
 }
 
-static void wait_until_ms(int64_t t)
+/* Waits until t (ms since boot); returns false early if the link closed. */
+static bool wait_until_ms(int64_t t)
 {
     while (now_ms() < t) {
         if (xEventGroupWaitBits(s_events, BIT_CLOSED, pdFALSE, pdFALSE, pdMS_TO_TICKS(50)) & BIT_CLOSED) {
-            return;
+            return false;
         }
     }
+    return true;
 }
 
 static void probe_task(void *arg)
@@ -189,9 +200,13 @@ static void probe_task(void *arg)
                                            pdMS_TO_TICKS(60000));
     if (!(bits & BIT_OPEN)) {
         log_line("DONE", "result=%s", (bits & (BIT_FAILED | BIT_CLOSED)) ? "open_failed" : "open_timeout");
+        screen_status(RED, "NO CONNECTION", "PRINTER OFF ?", "POWER CYCLE ME");
         vTaskDelete(NULL);
     }
-#if PROBE_KEEPALIVE3
+#if PROBE_PHASED
+    (void)KEEPALIVE;
+    phases_run(s_handle, s_open_ms, wait_until_ms);
+#elif PROBE_KEEPALIVE3
     static const int send_at_ms[] = {5000, 10000, 15000};
     for (int i = 0; i < 3; i++) {
         wait_until_ms(s_open_ms + send_at_ms[i]);
@@ -204,13 +219,17 @@ static void probe_task(void *arg)
 #else
     (void)KEEPALIVE;
 #endif
+#if !PROBE_PHASED
     wait_until_ms(s_open_ms + CONFIG_P210R_LISTEN_SECONDS * 1000);
-    if (!(xEventGroupGetBits(s_events) & BIT_CLOSED)) {
+#endif
+    bool by_printer = xEventGroupGetBits(s_events) & BIT_CLOSED;
+    if (!by_printer) {
         log_line("HOST_CLOSE", "after_ms=%" PRId64, now_ms() - s_open_ms);
         esp_spp_disconnect(s_handle);
         xEventGroupWaitBits(s_events, BIT_CLOSED, pdFALSE, pdFALSE, pdMS_TO_TICKS(5000));
     }
     log_line("DONE", "result=finished");
+    screen_status(GRAY, "SESSION CLOSED", by_printer ? "BY PRINTER" : "BY ESP32", "EXPECT BLUE OFF");
     vTaskDelete(NULL);
 }
 
@@ -246,6 +265,9 @@ static void start_usb_console(void)
     tinyusb_config_cdcacm_t acm_cfg = {0};
     ESP_ERROR_CHECK(tinyusb_cdcacm_init(&acm_cfg));
     ESP_ERROR_CHECK(tinyusb_console_init(TINYUSB_CDC_ACM_0));
+    if (display_init()) {
+        screen_status(GRAY, "P210R PROBE", "WAITING FOR", "MAC LOGGER");
+    }
     /* Wait (up to 120 s) until the host opens the port so no early line is lost. */
     for (int i = 0; i < 1200 && !tud_cdc_n_connected(0); i++) {
         vTaskDelay(pdMS_TO_TICKS(100));
@@ -257,13 +279,16 @@ void app_main(void)
 {
     start_usb_console();
     s_events = xEventGroupCreate();
-    log_line("BOOT", "listen_s=%d sec_auth=%d keepalive3=%d hello_reply=%d info_reply=%d",
-             CONFIG_P210R_LISTEN_SECONDS, SEC_AUTH, PROBE_KEEPALIVE3, PROBE_HELLO_REPLY, PROBE_INFO_REPLY);
+    log_line("BOOT", "listen_s=%d sec_auth=%d keepalive3=%d hello_reply=%d info_reply=%d phased=%d",
+             CONFIG_P210R_LISTEN_SECONDS, SEC_AUTH, PROBE_KEEPALIVE3, PROBE_HELLO_REPLY, PROBE_INFO_REPLY,
+             PROBE_PHASED);
+    replies_set_deferred(PROBE_PHASED);
     if (!parse_bdaddr(CONFIG_P210R_PRINTER_BDADDR, s_peer)) {
         log_line("ERR", "P210R_PRINTER_BDADDR not set or invalid; put it in sdkconfig.printer");
         log_line("DONE", "result=config_error");
         return;
     }
+    screen_status(GRAY, "CONNECTING", "TO PRINTER", "VIA SPP");
     xTaskCreate(probe_task, "probe", 4096, NULL, 5, NULL);
     esp_err_t r = start_bt();
     if (r != ESP_OK) {

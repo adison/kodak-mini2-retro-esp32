@@ -4,3 +4,6 @@ dependencies:
   # so logs must go through TinyUSB CDC (same as IDF example tusb_console).
   espressif/esp_tinyusb:
     version: "^2.0.1~1"
+  # Mosaico display: 2.16" 480x480 QSPI AMOLED, CO5300 controller (Espressif docs)
+  espressif/esp_lcd_co5300:
+    version: "^2.2.0"

@@ -233,7 +233,7 @@ Other observations:
 
 ## Open items
 
-1. SPP from a non-Apple host: **raw PPVP confirmed** (Exp 009, ESP32-S31). The printer opens with `64 00 00 00 00 00 00 00` 1 ms after RFCOMM open; the Android app answers `64 01 …` [INFERRED]. From macOS the printer stays silent and its radio drops (Exp 003–008). Exp 010: host reply `64 01 …` makes the printer send the `0x02` info frame (fw 6.4, type 52) 16 ms later and turns the blue LED on. Next: info reply + keepalive (Exp 011).
+1. SPP from a non-Apple host: **raw PPVP confirmed** (Exp 009, ESP32-S31). The printer opens with `64 00 00 00 00 00 00 00` 1 ms after RFCOMM open; the Android app answers `64 01 …` [INFERRED]. From macOS the printer stays silent and its radio drops (Exp 003–008). Exp 010: host reply `64 01 …` makes the printer send the `0x02` info frame (fw 6.4, type 52) 16 ms later. Blue LED turns on at the hello reply and off at close (Exp 012, Likely). Next: info reply + keepalive (Exp 011).
 2. Does the printer accept a JPEG from a non-Prinics encoder: different quantization, no padding, or 4:2:0?
 3. Is the 180° rotation required? Check the physical print orientation against the trace.
 4. What do status body[0] (1 byte), body[7] values 5 and 6, and the type `0x32` fields mean?

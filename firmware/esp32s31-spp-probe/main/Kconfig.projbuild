@@ -33,4 +33,21 @@ menu "P210R SPP probe"
         default n
         help
             The reply the iOS app sent in Exp 002. Needs user approval.
+    config P210R_PROBE_PHASED
+        bool "Phased LED check: 3 x 10 s phases (no reply / hello / info + keepalive)"
+        default n
+        depends on P210R_PROBE_HELLO_REPLY && P210R_PROBE_INFO_REPLY
+        help
+            Replies are held back and sent at the start of phases B and C; keepalives
+            at 1 s and 6 s into phase C. The screen shows the expected blue LED per phase.
+            Overrides P210R_LISTEN_SECONDS and P210R_PROBE_KEEPALIVE3.
+
+    choice P210R_MOSAICO_REV
+        prompt "ESP-Mosaico CoreBoard revision (LCD_SCL/LCD_RST pins differ)"
+        default P210R_MOSAICO_V1_2
+        config P210R_MOSAICO_V1_2
+            bool "V1.2 (SCL GPIO42, RST GPIO44)"
+        config P210R_MOSAICO_V1_0
+            bool "V1.0 (SCL GPIO44, RST GPIO42)"
+    endchoice
 endmenu
