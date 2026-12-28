@@ -25,7 +25,11 @@ static const rect_t LEFT_BTN = {8, 300, 92, 420}, RIGHT_BTN = {388, 170, 472, 31
 static const rect_t CANCEL_BTN = {20, 380, 220, 460}, CONFIRM_BTN = {260, 380, 460, 460};
 #define HIT_MARGIN 10
 
-typedef enum { LAYOUT_BARS, LAYOUT_CONFIRM } layout_t;
+#define LIST_MAX 3
+static const rect_t LIST_BTN[LIST_MAX] = {{60, 80, 420, 150}, {60, 170, 420, 240}, {60, 260, 420, 330}};
+
+typedef enum { LAYOUT_BARS, LAYOUT_CONFIRM, LAYOUT_LIST } layout_t;
+static int s_list_n;
 
 static esp_lcd_panel_handle_t s_panel;
 static esp_lcd_touch_handle_t s_touch;
@@ -152,6 +156,19 @@ void ui_show_confirm(const char *status, const char *question)
     draw();
 }
 
+void ui_show_list(const char *title, const char *const labels[], int n)
+{
+    fill((rect_t){0, 0, W, H}, RGB(0, 0, 0));
+    centered((rect_t){0, 20, W, 60}, 3, RGB(255, 255, 255), title);
+    s_list_n = n < LIST_MAX ? n : LIST_MAX;
+    for (int i = 0; i < s_list_n; i++) {
+        button(LIST_BTN[i], RGB(30, 90, 160), labels[i]);
+    }
+    button(CANCEL_BTN, RGB(90, 90, 90), "CANCEL");
+    s_layout = LAYOUT_LIST;
+    draw();
+}
+
 static void draw(void)
 {
     esp_cache_msync(s_lcd_buf, W * H * 2, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
@@ -191,6 +208,12 @@ ui_hit_t ui_poll(void)
     }
     const int x = pt[0].x, y = pt[0].y;
     log_line("TOUCH", "x=%d y=%d layout=%d", x, y, (int)s_layout);
+    if (s_layout == LAYOUT_LIST) {
+        for (int i = 0; i < s_list_n; i++) {
+            if (hit(LIST_BTN[i], x, y)) return (ui_hit_t)(UI_HIT_ITEM0 + i);
+        }
+        return hit(CANCEL_BTN, x, y) ? UI_HIT_LEFT : UI_HIT_NONE;
+    }
     if (s_layout == LAYOUT_CONFIRM) {   /* only the buttons themselves count */
         if (hit(CANCEL_BTN, x, y)) return UI_HIT_LEFT;
         if (hit(CONFIRM_BTN, x, y)) return UI_HIT_RIGHT;

@@ -3,6 +3,8 @@
  *   PREVIEW --SHOOT / AI key--> REVIEW --PRINT--> CONFIRM --CONFIRM--> PRINTING --> PREVIEW
  *                                 \--RETAKE / AI key--> PREVIEW   \--CANCEL--> REVIEW
  * Bluetooth is used only inside PRINTING (bt_link_print connects and disconnects).
+ * Printer: the one saved in NVS. None saved, or it cannot be reached: search, pick
+ * (automatic when only one is found), save. No pairing is needed.
  * With CONFIG_P210R_CAM_PRINT_ENABLED off, PRINT is a dry run: the job JPEG is
  * built and dumped over USB for tools/jpeg_compare.py, and nothing is sent.
  */
@@ -19,6 +21,7 @@
 #include "probe_log.h"
 #include "print_job.h"
 #include "bt_link.h"
+#include "printer_store.h"
 #include "cam.h"
 #include "ui.h"
 
@@ -33,19 +36,6 @@ static void console_start(void)
     for (int i = 0; i < 30 && !tud_cdc_n_connected(0); i++) {   /* give a Mac logger 3 s to attach */
         vTaskDelay(pdMS_TO_TICKS(100));
     }
-}
-
-static bool parse_bdaddr(const char *s, uint8_t out[6])
-{
-    unsigned int b[6];
-    if (sscanf(s, "%x%*[:-]%x%*[:-]%x%*[:-]%x%*[:-]%x%*[:-]%x", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) != 6) {
-        return false;
-    }
-    for (int i = 0; i < 6; i++) {
-        if (b[i] > 0xFF) return false;
-        out[i] = (uint8_t)b[i];
-    }
-    return true;
 }
 
 static void dump_jpeg(const uint8_t *d, uint32_t len)
@@ -91,7 +81,39 @@ static void wait_tap(const char *status, const char *banner)
     }
 }
 
-static void do_print(const uint8_t peer[6], bool have_peer)
+/* Search and pick a printer; saves it. false: none found or the user cancelled. */
+static bool choose_printer(printer_t *out)
+{
+    ui_show(NULL, NULL, "PRINT", "SEARCHING...");
+    static printer_list_t found;
+    bt_link_scan(&found);
+    if (found.n == 0) {
+        wait_tap("NO PRINTER", "TURN PRINTER ON");
+        return false;
+    }
+    int pick = 0;
+    if (found.n > 1) {
+        char labels[PRINTER_MAX][16];
+        const char *ptrs[PRINTER_MAX];
+        for (int i = 0; i < found.n; i++) {
+            printer_label(&found.items[i], labels[i], sizeof(labels[i]));
+            ptrs[i] = labels[i];
+        }
+        ui_show_list("PICK PRINTER", ptrs, found.n);
+        ui_flush_input(300);
+        ui_hit_t h;
+        while ((h = ui_poll()) < UI_HIT_ITEM0 && h != UI_HIT_LEFT) {
+            vTaskDelay(pdMS_TO_TICKS(30));
+        }
+        if (h == UI_HIT_LEFT) return false;
+        pick = h - UI_HIT_ITEM0;
+    }
+    *out = found.items[pick];
+    printer_store_save(out);
+    return true;
+}
+
+static void do_print(void)
 {
     ui_show(NULL, NULL, "PRINT", "ENCODING");
     const uint8_t *jpeg = NULL;
@@ -110,13 +132,26 @@ static void do_print(const uint8_t peer[6], bool have_peer)
     wait_tap(size_text, "DRY RUN NO PRINT");
     return;
 #endif
-    if (!have_peer) {
-        wait_tap("ERROR", "NO PRINTER ADDR");
+    printer_t printer;
+    if (!printer_store_load(&printer) && !choose_printer(&printer)) {
         return;
     }
     print_set_status_cb(on_print_status);
-    bool ok = print_set_job(jpeg, len, esp_random()) && bt_link_print(peer);
-    wait_tap(ok ? "DONE" : "FAILED", ok ? "PRINT DONE" : "PRINT FAILED");
+    if (!print_set_job(jpeg, len, esp_random())) {
+        wait_tap("ERROR", "BAD JOB");
+        return;
+    }
+    bt_print_result_t r = bt_link_print(printer.addr);
+    if (r == BT_PRINT_UNREACHABLE) {   /* nothing was sent: search again and retry once */
+        log_line("PRINTER", "saved printer not reachable, searching");
+        if (!choose_printer(&printer)) {
+            return;
+        }
+        r = bt_link_print(printer.addr);
+    }
+    static const char *const STATUS[] = {"DONE", "NO LINK", "FAILED"};
+    static const char *const BANNER[] = {"PRINT DONE", "PRINTER NOT FOUND", "PRINT FAILED"};
+    wait_tap(STATUS[r], BANNER[r]);
 }
 
 /* Waits for LEFT or RIGHT. key_as_left: the AI key counts as LEFT (RETAKE); otherwise it is ignored. */
@@ -133,7 +168,7 @@ static ui_hit_t wait_side(uint32_t dwell_ms, bool key_as_left)
 
 /* REVIEW: RETAKE (touch or AI key) returns to the preview; PRINT opens the confirm screen,
  * where only a tap on CONFIRM prints. */
-static void review(const uint8_t peer[6], bool have_peer)
+static void review(void)
 {
     for (;;) {
         cam_still_preview(ui_camera_buffer());
@@ -142,7 +177,7 @@ static void review(const uint8_t peer[6], bool have_peer)
         ui_show_confirm("PRINT?", "PRINT 1 SHEET?");
         if (wait_side(500, false) == UI_HIT_RIGHT) {            /* AI key does nothing here */
             log_line("CONFIRM", "print confirmed");
-            do_print(peer, have_peer);
+            do_print();
             return;
         }
         log_line("CONFIRM", "print cancelled");
@@ -152,15 +187,13 @@ static void review(const uint8_t peer[6], bool have_peer)
 void app_main(void)
 {
     console_start();
-    uint8_t peer[6] = {0};
-    bool have_peer = parse_bdaddr(CONFIG_P210R_PRINTER_BDADDR, peer);
+    printer_store_init();
 #ifdef CONFIG_P210R_CAM_PRINT_ENABLED
     const int print_enabled = 1;
 #else
     const int print_enabled = 0;
 #endif
-    log_line("BOOT", "camera printer, printer_addr=%s print_enabled=%d quality=%d",
-             have_peer ? "set" : "missing", print_enabled, CONFIG_P210R_CAM_JPEG_QUALITY);
+    log_line("BOOT", "camera printer, print_enabled=%d quality=%d", print_enabled, CONFIG_P210R_CAM_JPEG_QUALITY);
     print_init();
     if (ui_init() != ESP_OK || cam_init() != ESP_OK) {
         log_line("DONE", "result=init_failed");
@@ -179,7 +212,7 @@ void app_main(void)
             wait_tap("ERROR", "CAMERA FRAMES BAD");
             continue;
         }
-        review(peer, have_peer);
+        review();
         ui_flush_input(0);
         if (cam_resume() != ESP_OK) {
             log_line("ERR", "camera stream restart failed");

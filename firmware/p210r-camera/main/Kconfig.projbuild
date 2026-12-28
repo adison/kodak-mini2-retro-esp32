@@ -1,10 +1,4 @@
 menu "P210R camera printer"
-    config P210R_PRINTER_BDADDR
-        string "Printer Bluetooth address (aa:bb:cc:dd:ee:ff)"
-        default ""
-        help
-            Put the real address in sdkconfig.printer (git-ignored), never in sdkconfig.defaults.
-
     config P210R_CAM_PRINT_ENABLED
         bool "Really print (off = dry run: encode and dump the JPEG over USB only)"
         default n

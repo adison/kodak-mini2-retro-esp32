@@ -36,8 +36,8 @@ The preview shows exactly the printed area (5:8, 280x448 on screen).
 ## Build and flash
 ```sh
 . ~/esp/esp-idf-master/export.sh
-# sdkconfig.printer (git-ignored) holds CONFIG_P210R_PRINTER_BDADDR="aa:bb:cc:dd:ee:ff"
-idf.py --preview -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.printer" reconfigure build
+idf.py --preview reconfigure build                                      # dry run
+idf.py --preview -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.print" reconfigure build   # prints
 # board in ROM download mode: board off, hold BOOT, press POWER, release BOOT after ~2 s
 cd build && python -m esptool --chip esp32s31 -p /dev/cu.usbmodem2101 \
   --before no-reset --after watchdog-reset write-flash @flash_args
@@ -55,8 +55,19 @@ uv run python tools/jpeg_compare.py captures/bluetooth/analysis/ios-print-001.jo
 The app never prints a `DONE` line, so the logger exits with code 4 when its
 timeout ends. That is expected; the outputs are still written.
 
-To really print, add `CONFIG_P210R_CAM_PRINT_ENABLED=y` to `sdkconfig.printer`
-and rebuild. Each print uses one sheet.
+To really print, build with the `sdkconfig.print` overlay. Each CONFIRM uses one sheet.
+
+## Printer connection
+- No pairing. The P210R accepts an unauthenticated SPP link (no SSP or PIN request in
+  the Exp 013/016 logs). No printer address is built in.
+- At CONFIRM the app uses the printer saved in NVS. If none is saved, it runs a Bluetooth
+  search (~8 s) for names starting with "Kodak Instant":
+  - one found: it is used and saved, with no question;
+  - several found: a list (up to 3, labelled by the name suffix such as `73D3`);
+  - none found: `NO PRINTER / TURN PRINTER ON`, and no sheet is used.
+- If the saved printer cannot be reached (no SPP link, so nothing was sent), the app
+  searches again and retries once. If the link opened and the job then failed, it does
+  not retry, so a photo is never printed twice by accident.
 
 ## Code
 - `main/app_main.c`: state machine and USB console.

@@ -1,0 +1,4 @@
+# Print-enabled build (one sheet per CONFIRM). No printer address needed: it is
+# found by Bluetooth search and kept in NVS.
+CONFIG_P210R_CAM_PRINT_ENABLED=y
+CONFIG_P210R_CAM_JPEG_QUALITY=85

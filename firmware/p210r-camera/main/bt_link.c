@@ -1,7 +1,6 @@
 #include <inttypes.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
-#include "nvs_flash.h"
 #include "esp_bt.h"
 #include "esp_bt_main.h"
 #include "esp_gap_bt_api.h"
@@ -9,6 +8,7 @@
 #include "probe_log.h"
 #include "spp_tx.h"
 #include "print_job.h"
+#include "bt_scan.h"
 #include "bt_link.h"
 
 #define BIT_INIT   BIT0
@@ -37,6 +37,7 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *p)
         log_line("AUTH", "stat=%d", p->auth_cmpl.stat);
         break;
     default:
+        bt_scan_on_gap(event, p);   /* inquiry results, state changes, remote names */
         break;
     }
 }
@@ -90,14 +91,10 @@ static void spp_cb(esp_spp_cb_event_t event, esp_spp_cb_param_t *p)
     }
 }
 
+/* NVS must already be initialised (printer_store_init) */
 static bool start_stack(void)
 {
-    esp_err_t r = nvs_flash_init();
-    if (r == ESP_ERR_NVS_NO_FREE_PAGES || r == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        if (nvs_flash_erase() == ESP_OK) {
-            r = nvs_flash_init();
-        }
-    }
+    esp_err_t r = ESP_OK;
     esp_bt_controller_config_t bt_cfg = BT_CONTROLLER_INIT_CONFIG_DEFAULT();
     esp_bluedroid_config_t bd_cfg = BT_BLUEDROID_INIT_CONFIG_DEFAULT();
     esp_spp_cfg_t spp_cfg = {.mode = ESP_SPP_MODE_CB, .enable_l2cap_ertm = true, .tx_buffer_size = 0};
@@ -121,14 +118,31 @@ static bool start_stack(void)
     return b & BIT_INIT;
 }
 
-bool bt_link_print(const uint8_t peer[6])
+static bool ensure_stack(void)
 {
     if (!s_ev) {
         s_ev = xEventGroupCreate();
         spp_tx_init();
     }
-    if (!s_started && !(s_started = start_stack())) {
-        return false;
+    if (!s_started) {
+        s_started = start_stack();
+    }
+    return s_started;
+}
+
+void bt_link_scan(printer_list_t *out)
+{
+    if (!ensure_stack()) {
+        out->n = 0;
+        return;
+    }
+    bt_scan_run(out);
+}
+
+bt_print_result_t bt_link_print(const uint8_t peer[6])
+{
+    if (!ensure_stack()) {
+        return BT_PRINT_UNREACHABLE;
     }
     for (int i = 0; i < 6; i++) {
         s_peer[i] = peer[i];
@@ -137,13 +151,13 @@ bool bt_link_print(const uint8_t peer[6])
     log_line("SDP_START", "peer=xx:xx:xx:xx:%02x:%02x", peer[4], peer[5]);
     if (esp_spp_start_discovery(s_peer) != ESP_OK) {
         log_line("ERR", "esp_spp_start_discovery failed");
-        return false;
+        return BT_PRINT_UNREACHABLE;
     }
     EventBits_t b = xEventGroupWaitBits(s_ev, BIT_OPEN | BIT_FAILED | BIT_CLOSED, pdFALSE, pdFALSE,
                                         pdMS_TO_TICKS(20000));
     if (!(b & BIT_OPEN)) {
         log_line("ERR", "printer not reachable (off or out of range?)");
-        return false;
+        return BT_PRINT_UNREACHABLE;
     }
     bool done = print_run();
     if (!(xEventGroupGetBits(s_ev) & BIT_CLOSED)) {
@@ -151,5 +165,5 @@ bool bt_link_print(const uint8_t peer[6])
         xEventGroupWaitBits(s_ev, BIT_CLOSED, pdFALSE, pdFALSE, pdMS_TO_TICKS(5000));
     }
     log_line("PRINT_RESULT", "done=%d", done);
-    return done;
+    return done ? BT_PRINT_DONE : BT_PRINT_FAILED;
 }
