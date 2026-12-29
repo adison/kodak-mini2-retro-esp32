@@ -103,10 +103,32 @@ is tracked in the agent memory note `camera-printer-status`, not here.
     (two arms at a right angle). Pure C, host-tested like `uyvy_check`.
   - Both plans: N frames in a row before it counts, then a cool-down; it only starts
     SHOOT (with a countdown), never a print.
-  - Open: what is the yellow L (a card, a glove, tape on the fingers)? Does a mirrored L
-    count too? How far from the camera?
-  - The camera uses the left slot; the Interaction module would take another slot
-    [INFERRED]. Check the slot count and whether both run at once.
+  - User answers (2026-12-29):
+    - The "yellow L" is the bare hand (skin) making the "七" sign; no marker.
+    - Mirrored L counts; an L lying on its side counts too (any of the 8 flips/turns).
+    - Distance: on hold. Instead of distance, use the hand's size in the image (blob area
+      as a share of the frame) as the limit. If real distance is needed later: shoot an
+      object of known width W at a known distance D, measure its width w in pixels, then
+      focal length in pixels f = w·D/W, and distance = f·W/w.
+  - Risks for plan B (skin color):
+    - Skin color shifts a lot with light and white balance. Use a wide skin range (in
+      YUV) that covers all skin tones, not one; tune it on recorded frames.
+    - The face and arms are skin too. The largest skin blob is often the face, so do
+      not just take the largest blob; check every blob for an L shape and drop round,
+      compact ones.
+  - Shape test idea: an L fills 3 of the 4 quadrants of its bounding box and leaves one
+    empty. That holds for all 8 flips/turns. Tilted hands (not at 90°) need the blob's
+    main axis first (image moments) [INFERRED].
+  - Hardware check (2026-12-29, BSP example `interaction_board_demo` + startup LED blink,
+    USB log and an I2C scan): camera found on the left slot (EEPROM 0x50, type 0x07),
+    Interaction module on the **right** slot (EEPROM 0x51, type 0x16, touch buttons,
+    6 LEDs). User check: LED blink, buttons and PIR work. Light sensor not reported yet.
+    - The camera supports the left slot only (BSP README); the Interaction module works
+      on either slot. Both modules were found at the same time; the camera was not
+      streaming during this test.
+    - First try found nothing on the right slot; after a power-off and re-seat it was
+      found [INFERRED: not seated, or plugged in while powered]. Power off before
+      changing modules.
 - Open questions: voice and gesture hardware; countdown length; cool-down between shots;
   should PIR shoot only once per person passing?
 

@@ -172,6 +172,11 @@ pointed at one blind spot in the detector. The agent could not see the screen.
 | 02:16 | A | Needed a control: a new address with a non-Apple OUI | Built and waited for download mode |
 | 02:21 | H→A | Download mode again. First flash broke off (USB dropped); second flash OK, but the logger got a wrong port (`nullglob` bug in A's script) | A attached the logger by hand; no data lost |
 | 02:25 | A | **Control** (Espressif OUI, also new) | `64 00` 3 ms after open → the trigger is the OUI, not "new address" |
+| 02:33 | H | "Can the module go in the right slot?" | A read the BSP: Interaction works on both slots, the camera only on the left |
+| 02:45 | H | Module on the right slot: "no reaction; add an LED blink at startup" | A copied the BSP demo to the scratchpad, added a startup blink and a USB log |
+| 02:56 | A | Log | Right slot never detected; only the camera on the left |
+| 03:05 | H→A | Power-off, re-seat, download mode; A added an I2C scan | 0x50 and 0x51 answer; right slot = Interaction (0x16), touch buttons, 6 LEDs |
+| 03:08 | H | "LEDs blink, buttons and PIR work" | Interaction module verified |
 
 Lesson: one change at a time, plus a control that differs only in that change. Two
 runs answered a question that four Mac experiments could not.
