@@ -22,7 +22,7 @@ rewritten:
 
 - Format `EXP-NNN` with an optional letter suffix (`EXP-014a`, `EXP-020B`), matching the heading
   "Experiment NNN" in the logs. The suffix keeps the case used in the original heading.
-- IDs are never reused or renumbered. There is no `EXP-019`: the printer-search build was flashed but its
+- IDs are never reused or renumbered. There is no record numbered 019: the printer-search build was flashed but its
   first real run failed for another reason and is recorded as `EXP-021`.
 - `EXP-017–018` is one record covering two runs.
 

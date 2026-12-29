@@ -59,7 +59,7 @@ sequenceDiagram
     H->>P: 07 00 00 00（開始傳輸）
     loop 直到整份工作被拉完
         P->>H: 08 + offset、length（拉取）
-        H->>P: 09 + 工作位元組 [offset, offset+length)
+        H->>P: 09 + 從 offset 起 length 個工作位元組
     end
     P->>H: 04 03 01 01 + 8 B（列印中，body[7] = 階段）
     P->>H: 04 06 00 00（完成）

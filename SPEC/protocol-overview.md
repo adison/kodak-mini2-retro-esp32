@@ -60,7 +60,7 @@ sequenceDiagram
     H->>P: 07 00 00 00 (begin transfer)
     loop until the whole job is pulled
         P->>H: 08 + offset, length (pull)
-        H->>P: 09 + job bytes [offset, offset+length)
+        H->>P: 09 + length job bytes starting at offset
     end
     P->>H: 04 03 01 01 + 8 B (printing, body[7] = stage/pass)
     P->>H: 04 06 00 00 (done)

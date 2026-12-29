@@ -73,7 +73,7 @@ Full sequence, timings and abnormal cases: [`SPEC/handshake.md`](SPEC/handshake.
 | `firmware/components/p210r_spp/` | PPVP session and job state machine, SPP writer, JPEG normalizer (shared) |
 | `firmware/esp32s31-spp-probe/` | Minimal SPP probe used for the experiments |
 | `firmware/third_party/esp-mosaico-bsp/` | Board support package (git submodule, Apache-2.0, not modified) |
-| `tools/` | Capture analysis (PacketLogger extraction, PPVP / iAP2 parsers), SPP listener, JPEG compare, serial logger, vector extraction |
+| `tools/` | Capture analysis (PacketLogger extraction, PPVP / iAP2 parsers), SPP listener, JPEG compare, serial logger, vector extraction, doc checker |
 | `tests/` | Host tests (Python + host-compiled C) and golden vectors in `tests/vectors/` |
 | `src/kodak_p210r/` | Placeholders from the planning phase; **no protocol code** |
 | `PROTOCOL_NOTES.md`, `DESIGN.md`, `RUNBOOK.md` | Historical: Android static analysis, first design, discovery runbook |
