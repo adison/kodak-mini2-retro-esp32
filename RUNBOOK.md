@@ -1,5 +1,8 @@
 # Runbook: P210R Protocol Discovery
 
+> **Discovery runbook (historical).** How the protocol was found (2026-12-28/29). For porting to a new
+> host, use [`docs/porting-guide.md`](docs/porting-guide.md); for the protocol, [`SPEC/`](SPEC/README.md).
+
 ## A. Record the hardware and app
 
 Fill in `EVIDENCE_LOG.md`:

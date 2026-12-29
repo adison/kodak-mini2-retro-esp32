@@ -1,5 +1,7 @@
 # P210R 藍牙流程摘要（一頁版）
 
+> **摘要文件。** 權威規格是 [`../SPEC/zh-TW/`](../SPEC/zh-TW/README.md)（以英文 [`../SPEC/`](../SPEC/README.md) 為準）。
+
 完整細節、錯誤碼和實作陷阱請看 `P210R_BLUETOOTH_GUIDE.md`。這一頁只寫流程。
 可信度：除非另外標註，以下都是 Confirmed（Exp 009–016，ESP32-S31 實測）。
 

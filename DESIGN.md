@@ -1,5 +1,9 @@
 # Design: Kodak Mini 2 Retro P210R Driver
 
+> **Historical document.** The design before the transport was known (BLE / Wi-Fi decision tree,
+> Python API sketch). Superseded by [`docs/architecture.md`](docs/architecture.md) and
+> [`SPEC/transport.md`](SPEC/transport.md).
+
 ## Objective
 
 Create a verified host-side driver for the P210R, then assess whether its transport and memory requirements can be ported to ESP-Mosaico.

@@ -1,5 +1,8 @@
 # Kodak Mini 2 Retro（P210R）藍牙連線與列印說明書
 
+> **摘要文件。** 權威規格是 [`SPEC/zh-TW/`](SPEC/zh-TW/README.md)（以英文 [`SPEC/`](SPEC/README.md) 為準）。
+> 本文件與 SPEC 不一致時以 SPEC 為準；可信度標籤的新定義見 SPEC README。
+
 本文件說明如何從非 Apple 主機（已用 ESP32-S31 驗證）經 Bluetooth Classic SPP 連線 P210R 並列印一張照片。
 內容依據實測（Exp 009–013）與官方 App 的封包紀錄（Exp 002）；細節與出處見 `PROTOCOL_NOTES.md`、`EVIDENCE_LOG.md`。
 
@@ -20,9 +23,9 @@
 |---|---|---|
 | 無線電 | Bluetooth Classic（BR/EDR），**不是 BLE** | Confirmed |
 | 服務 | SDP 名稱 `SerialPort`，UUID `0x1101` | Confirmed |
-| RFCOMM channel | **不固定**（1 或 2 交替出現）→ 每次都要先查 SDP | Confirmed |
+| RFCOMM channel | **不固定**（看過 1 和 2，連線之間會變）→ 每次都要先查 SDP | Confirmed |
 | 配對 | SSP just works；主機 IO capability = NoInputNoOutput 即可。之後每次連線都用存下的金鑰驗證；金鑰失效時 SDP 成功但 RFCOMM 立刻失敗（結果碼 5 = `HCI_ERR_AUTH_FAILURE`），刪掉配對重連即可（Exp 021） | Confirmed |
-| RFCOMM 安全等級 | 不需 authenticate（`ESP_SPP_SEC_NONE`） | Confirmed |
+| RFCOMM 安全等級 | 主機可用 `ESP_SPP_SEC_NONE`，但**印表機仍會用存下的金鑰認證並加密連線**（Exp 007、021）；所以要能處理金鑰失效（見上一列） | Confirmed |
 | 主機角色 | Master / initiator | Confirmed |
 | Apple 主機 | **iPhone 官方 App 走 iAP2，可以列印。** 不能直接用 SPP：印表機看**主機位址的 OUI**，Apple OUI → 只在 iAP2 服務（UUID `00000000-deca-fade-…`）上說話，SerialPort 不回應並逾時斷線。ESP32 換成 Apple OUI 也一樣（Exp 020B）。**主機位址不可用 Apple OUI** | Confirmed（Exp 020、020B） |
 | 印表機自動關機 | 閒置數分鐘後關機；呼叫會得到 HCI Page Timeout（0x04） | Confirmed |

@@ -7,6 +7,8 @@ Use one section per experiment. Preserve original capture files.
 - Experiments 000–008 are in `EVIDENCE_LOG_part1.md`: 000 APK static analysis, 001 BLE baseline, 002 iOS print capture, 003–006 macOS SPP listen/probes, 007 Mac HCI control, 008 power-cycle retest.
 - Experiments 009–018 are in `EVIDENCE_LOG_part2.md`: 009–012 ESP32-S31 handshake and LED check, 013 print replay, 014a JPEG comparison, 015 camera DVP slips, 016 first camera print, 017–018 orientation, AI key and confirm screen.
 - Experiment 019 (printer search in the camera app) is built and flashed but not run; see `WORKLOG.md`.
+  - Correction (2026-12-29): the search build did run; its first run failed on a stale link key and is
+    recorded as Experiment 021. No separate record 019 exists.
 
 ## Experiment 020 — The printer's iAP2 channel from macOS
 

@@ -1,5 +1,11 @@
 # Protocol Notes — P210R
 
+> **Historical document (frozen 2026-12-29).** The authoritative protocol description is now
+> [`SPEC/`](SPEC/README.md). This file keeps the Android static analysis (sections A–C) and the first
+> reading of the iOS capture (section D) as recorded; later experiments (EXP-009…021) superseded parts of
+> it, notably the header below ("No item here is Confirmed") and open items 1–2. See
+> [`EVIDENCE/evidence-index.md`](EVIDENCE/evidence-index.md) §3.
+
 Status: static analysis (Experiment 000) **plus one live iOS print capture (Experiment 002)**.
 The capture result is in section D. Section D overrides sections A–C wherever they disagree.
 
