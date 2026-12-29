@@ -142,3 +142,30 @@ is tracked in the agent memory note `camera-printer-status`, not here.
 - [ ] Is it one Apple OUI or a list? Try a second Apple OUI.
 - All listen-only, no sheet. Each needs a probe flash (download mode); the camera app
   must be flashed back afterwards.
+
+## 9. From a hardware-bound project to one any agent can port
+- Question (user, 2026-12-29): this project is bound to one board (ESP32-S31 Mosaico).
+  How do we turn it into one that most agents can use to connect *their own* hardware
+  to the P210R? Restructure this repo, open an `agent` branch for it, or start a new
+  project? Related to #2 (skill / agent project).
+- Suggestion (to discuss; nothing decided):
+  - **Same repo, directories instead of a branch.** A long-lived branch drifts away from
+    `main` and every protocol fix has to be made twice. Ports belong side by side on `main`.
+  - Split by what does not depend on hardware:
+    1. `spec/`: the protocol as data (frame table, state machine, image rules) plus test
+       vectors cut from the captures (hello, info, job header, pull/data, status). This
+       is the part every port needs.
+    2. `core/`: portable C (and Python) for framing, handshake and the job state machine,
+       with only callbacks for "send bytes", "bytes received", "time". `p210r_spp` is
+       close: `jpeg_normalize.c` has no ESP-IDF calls, `print_job.c` only uses a FreeRTOS
+       stream buffer; `spp_tx.c` and `probe_log.c` are the ESP-IDF glue (2026-12-29 check).
+    3. `ports/esp32s31-mosaico/` (today's firmware), later `ports/linux-bluez/` and
+       others. A port only does SPP/SDP, the clock, and where the JPEG comes from.
+    4. `AGENTS.md` (or a skill, see #2): what hardware a port needs (Bluetooth Classic
+       SPP with SDP, no Apple OUI, RAM for a ~200-300 KB JPEG [INFERRED]), the
+       steps to bring up a port, and a conformance test: replay the vectors, then a
+       listen-only check against the real printer, then one approved print.
+  - **A new repo later**, only when a second port exists and the spec/core is stable:
+    move `spec/` + `core/` to a library repo and keep this one as the ESP32 example.
+  - Hosts that cannot do it: macOS/iOS over plain SPP (Apple OUI, Exp 020). Linux with
+    BlueZ, Windows, Android and Bluetooth Classic microcontrollers should work [UNVERIFIED].
