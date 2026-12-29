@@ -71,11 +71,13 @@ Baseline JPEG、640×1024 直式、4:4:4，補零到 1 KiB 的倍數。印表機
 
 ## 配對
 
-- ESP32 的作法：用 `SEC_NONE` 連線，不要求驗證。Exp 013 和 Exp 016 的 log 裡都沒有配對或
+- **更正（Exp 021，Confirmed）：配對確實存在。** 第一次連線會用 SSP just works 自動配對，雙方存下
+  金鑰；之後每次連線，印表機都用這把金鑰驗證，即使 ESP32 用 `SEC_NONE`。金鑰對不上時，SDP 會成功，
+  但 RFCOMM 立刻失敗（`HCI_ERR_AUTH_FAILURE`，結果碼 5）。相機 App 會刪掉舊配對、重連一次，就會重新配對。
+- 以下是更正前的紀錄：用 `SEC_NONE` 連線，不要求驗證。Exp 013 和 Exp 016 的 log 裡都沒有配對或
   驗證事件。
 - 如果印表機要求配對，SSP just works（NoInputNoOutput）就能通過，Exp 009 遇過一次。
-- 還沒確認：ESP32 的 NVS 裡可能還留著 Exp 009 配對時存的金鑰 [UNVERIFIED]。要確認
-  「完全不需配對」，得清掉 NVS 後再測一次。
+- 已確認（Exp 021）：NVS 裡確實存著金鑰，而且會被使用。改過主機位址的實驗（Exp 020B）可能讓金鑰失效。
 
 ## Apple 裝置：要走 iAP2，不能直接用 SPP（Confirmed，Exp 002、020、020B）
 

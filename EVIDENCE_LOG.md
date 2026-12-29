@@ -42,3 +42,28 @@ Use one section per experiment. Preserve original capture files.
   - Difference from the Mac: here RFCOMM never opened; on the Mac it opened and then went quiet. The printer is silent towards both.
 - Confidence: Confirmed for this unit (one run each, clear contrast). Unknown: whether the printer has a list of Apple OUIs or another rule; whether Class of Device or Device ID would also trigger it (C, D).
 - Practical rule: a host must not use an Apple OUI. Never set `P210R_HOST_BDADDR` to an Apple address in normal builds.
+
+## Experiment 021 — Stale link key after Exp 020B; bond removal and re-pairing
+
+- Date/time: 2026-12-29T03:59Z (failure) and 04:05Z (fix), UTC. Camera app from `main` (printer search,
+  commit 2588fdf onward), then the same app with the re-pair fix. Printer on; user approved one print.
+- Failure (`esp32-probe-20261229T035818Z.log`): saved printer → SDP answered (scn 1) → RFCOMM failed
+  33 ms later with `PORT_StartCnf failed result:5`, remote close. The app treated it as "not reachable",
+  searched, **found** `Kodak Instant - 73D3`, and failed the same way. The screen said the printer was
+  not found, but the search worked.
+- Cause: result 5 is `HCI_ERR_AUTH_FAILURE`. Bluedroid `l2c_csm.c` passes it to RFCOMM on
+  `L2CEVT_SEC_COMP_NEG` (security failed). The printer authenticates the link even though the ESP32
+  connects with `ESP_SPP_SEC_NONE`, and the stored link key no longer matched. Likely trigger: Exp 020B
+  paired the printer with two other host addresses from the probe firmware, which shares the NVS
+  partition with the camera app [INFERRED: which side lost the key is not known].
+- Fix (`bt_link.c`): SDP answered but no RFCOMM open → remove the bond (`esp_bt_gap_remove_bond_device`)
+  → wait 1.5 s → retry once. New result `BT_PRINT_REFUSED` when that also fails (no search then).
+- Result (`esp32-probe-20261229T040532Z.log`): refused → `BOND remove: ESP_OK` → SDP → `AUTH stat=0`
+  (pairing again) → `OPEN` → 112640-byte job sent → print done. User: "print done, colors ok", orientation correct. First print after the orientation fix (d3a6107 / b5e6250): confirmed upright.
+- Confidence: Confirmed (code path and log match the prediction).
+- Lessons:
+  - Pairing does happen: the first link pairs (SSP, auto-accepted) and later links authenticate with
+    the stored key. "No pairing needed" was wrong; it only looked that way because the key was reused.
+  - A link failure right after a good SDP answer means "in range but refused", not "not found".
+  - Experiments that change the host address can break the saved bond of the normal app.
+  - The search itself only needed a listen-only check (inquiry + connect), not a print.

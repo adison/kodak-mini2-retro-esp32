@@ -149,8 +149,8 @@ static void do_print(void)
         }
         r = bt_link_print(printer.addr);
     }
-    static const char *const STATUS[] = {"DONE", "NO LINK", "FAILED"};
-    static const char *const BANNER[] = {"PRINT DONE", "PRINTER NOT FOUND", "PRINT FAILED"};
+    static const char *const STATUS[] = {"DONE", "NO LINK", "FAILED", "REFUSED"};
+    static const char *const BANNER[] = {"PRINT DONE", "PRINTER NOT FOUND", "PRINT FAILED", "LINK REFUSED"};
     wait_tap(STATUS[r], BANNER[r]);
 }
 

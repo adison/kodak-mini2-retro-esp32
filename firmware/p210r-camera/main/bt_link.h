@@ -1,8 +1,11 @@
 /*
  * Bluetooth Classic link to the printer, used only while printing or searching.
- * No pairing: the P210R accepts an unauthenticated SPP link (Exp 013/016 logs show
- * no SSP or PIN request). The Bluedroid stack starts on first use and then stays on
- * (not discoverable, not connectable).
+ * Pairing: the first link pairs with SSP "just works" (no PIN, auto-accepted; Exp 010
+ * AUTH stat=0) and both sides keep the link key. If the keys no longer match (seen on
+ * 2026-12-29 after Exp 020B paired the printer with other host addresses), security
+ * fails with HCI_ERR_AUTH_FAILURE right after SDP; the bond is then removed and the
+ * link retried once, which pairs again. The Bluedroid stack starts on first use and
+ * then stays on (not discoverable, not connectable).
  */
 #pragma once
 #include <stdint.h>
@@ -12,6 +15,7 @@ typedef enum {
     BT_PRINT_DONE,          /* printer reported done (04 06) */
     BT_PRINT_UNREACHABLE,   /* no SPP link: nothing was sent, safe to retry */
     BT_PRINT_FAILED,        /* link was open; do not retry automatically (could print twice) */
+    BT_PRINT_REFUSED,       /* printer answered SDP but refused the link, also after re-pairing */
 } bt_print_result_t;
 
 /* SDP, connect, print_run(), disconnect. The job must be set with print_set_job() first. */

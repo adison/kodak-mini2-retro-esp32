@@ -20,6 +20,7 @@ static EventGroupHandle_t s_ev;
 static uint8_t s_peer[6];
 static uint32_t s_handle;
 static bool s_started;
+static volatile bool s_sdp_ok;   /* SDP answered: the printer is in range */
 
 static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *p)
 {
@@ -34,7 +35,7 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *p)
         break;
     }
     case ESP_BT_GAP_AUTH_CMPL_EVT:
-        log_line("AUTH", "stat=%d", p->auth_cmpl.stat);
+        log_line("AUTH", "stat=%d", p->auth_cmpl.stat);   /* 0 = paired / authenticated */
         break;
     default:
         bt_scan_on_gap(event, p);   /* inquiry results, state changes, remote names */
@@ -56,6 +57,7 @@ static void spp_cb(esp_spp_cb_event_t event, esp_spp_cb_param_t *p)
             xEventGroupSetBits(s_ev, BIT_FAILED);
             break;
         }
+        s_sdp_ok = true;
         log_line("CONNECT", "scn=%d", p->disc_comp.scn[0]);   /* channel changes between sessions */
         esp_spp_connect(ESP_SPP_SEC_NONE, ESP_SPP_ROLE_MASTER, p->disc_comp.scn[0], s_peer);
         break;
@@ -139,6 +141,25 @@ void bt_link_scan(printer_list_t *out)
     bt_scan_run(out);
 }
 
+/* SDP + RFCOMM connect to s_peer. 1: open; 0: no answer (off / out of range);
+ * -1: SDP answered but the link was refused (security failure, Exp 2026-12-29). */
+static int open_link(void)
+{
+    s_sdp_ok = false;
+    xEventGroupClearBits(s_ev, BIT_OPEN | BIT_CLOSED | BIT_FAILED);
+    log_line("SDP_START", "peer=xx:xx:xx:xx:%02x:%02x", s_peer[4], s_peer[5]);
+    if (esp_spp_start_discovery(s_peer) != ESP_OK) {
+        log_line("ERR", "esp_spp_start_discovery failed");
+        return 0;
+    }
+    EventBits_t b = xEventGroupWaitBits(s_ev, BIT_OPEN | BIT_FAILED | BIT_CLOSED, pdFALSE, pdFALSE,
+                                        pdMS_TO_TICKS(20000));
+    if (b & BIT_OPEN) {
+        return 1;
+    }
+    return s_sdp_ok ? -1 : 0;
+}
+
 bt_print_result_t bt_link_print(const uint8_t peer[6])
 {
     if (!ensure_stack()) {
@@ -147,17 +168,18 @@ bt_print_result_t bt_link_print(const uint8_t peer[6])
     for (int i = 0; i < 6; i++) {
         s_peer[i] = peer[i];
     }
-    xEventGroupClearBits(s_ev, BIT_OPEN | BIT_CLOSED | BIT_FAILED);
-    log_line("SDP_START", "peer=xx:xx:xx:xx:%02x:%02x", peer[4], peer[5]);
-    if (esp_spp_start_discovery(s_peer) != ESP_OK) {
-        log_line("ERR", "esp_spp_start_discovery failed");
-        return BT_PRINT_UNREACHABLE;
+    int o = open_link();
+    if (o < 0) {
+        log_line("BOND", "printer answered SDP but refused the link (possible stale link key): "
+                 "removing the bond and retrying once");
+        log_line("BOND", "remove: %s", esp_err_to_name(esp_bt_gap_remove_bond_device(s_peer)));
+        vTaskDelay(pdMS_TO_TICKS(1500));   /* let the refused ACL go down first */
+        o = open_link();
     }
-    EventBits_t b = xEventGroupWaitBits(s_ev, BIT_OPEN | BIT_FAILED | BIT_CLOSED, pdFALSE, pdFALSE,
-                                        pdMS_TO_TICKS(20000));
-    if (!(b & BIT_OPEN)) {
-        log_line("ERR", "printer not reachable (off or out of range?)");
-        return BT_PRINT_UNREACHABLE;
+    if (o <= 0) {
+        log_line("ERR", o < 0 ? "printer refused the link after re-pairing"
+                              : "printer not reachable (off or out of range?)");
+        return o < 0 ? BT_PRINT_REFUSED : BT_PRINT_UNREACHABLE;
     }
     bool done = print_run();
     if (!(xEventGroupGetBits(s_ev) & BIT_CLOSED)) {

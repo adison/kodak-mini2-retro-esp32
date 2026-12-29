@@ -19,7 +19,7 @@ interoperability with a printer I own; see [Scope and safety](#scope-and-safety)
 | Handshake, keepalive, print job, status | Decoded from official-app captures; replayed from the ESP32 |
 | Image | Baseline JPEG, 640×1024, 4:4:4, rotated 180°; the printer pulls it in chunks |
 | ESP32 camera app | Prints real photos (colour OK, no stripes) |
-| Printer search | Bluetooth inquiry by name, saved in NVS; committed, **not yet tested on hardware** |
+| Printer search | Bluetooth inquiry by name, saved in NVS; re-pairs by itself if the stored key is stale (Exp 021) |
 | Apple hosts | Plain SPP does not work: the printer picks iAP2 for any host with an Apple OUI (confirmed, Exp 020/020B). The iPhone app works over iAP2 |
 
 The full evidence trail (20 experiments, with capture hashes) is in the evidence logs.

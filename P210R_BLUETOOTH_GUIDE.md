@@ -21,7 +21,7 @@
 | 無線電 | Bluetooth Classic（BR/EDR），**不是 BLE** | Confirmed |
 | 服務 | SDP 名稱 `SerialPort`，UUID `0x1101` | Confirmed |
 | RFCOMM channel | **不固定**（1 或 2 交替出現）→ 每次都要先查 SDP | Confirmed |
-| 配對 | SSP just works；主機 IO capability = NoInputNoOutput 即可 | Confirmed |
+| 配對 | SSP just works；主機 IO capability = NoInputNoOutput 即可。之後每次連線都用存下的金鑰驗證；金鑰失效時 SDP 成功但 RFCOMM 立刻失敗（結果碼 5 = `HCI_ERR_AUTH_FAILURE`），刪掉配對重連即可（Exp 021） | Confirmed |
 | RFCOMM 安全等級 | 不需 authenticate（`ESP_SPP_SEC_NONE`） | Confirmed |
 | 主機角色 | Master / initiator | Confirmed |
 | Apple 主機 | **iPhone 官方 App 走 iAP2，可以列印。** 不能直接用 SPP：印表機看**主機位址的 OUI**，Apple OUI → 只在 iAP2 服務（UUID `00000000-deca-fade-…`）上說話，SerialPort 不回應並逾時斷線。ESP32 換成 Apple OUI 也一樣（Exp 020B）。**主機位址不可用 Apple OUI** | Confirmed（Exp 020、020B） |

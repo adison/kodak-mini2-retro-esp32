@@ -58,8 +58,9 @@ timeout ends. That is expected; the outputs are still written.
 To really print, build with the `sdkconfig.print` overlay. Each CONFIRM uses one sheet.
 
 ## Printer connection
-- No pairing. The P210R accepts an unauthenticated SPP link (no SSP or PIN request in
-  the Exp 013/016 logs). No printer address is built in.
+- Pairing is automatic: the first link pairs with SSP "just works" (no PIN) and both sides
+  keep the key. If the printer refuses the link right after SDP (stale key, Exp 021), the app
+  removes the bond and retries once, which pairs again. No printer address is built in.
 - At CONFIRM the app uses the printer saved in NVS. If none is saved, it runs a Bluetooth
   search (~8 s) for names starting with "Kodak Instant":
   - one found: it is used and saved, with no question;
