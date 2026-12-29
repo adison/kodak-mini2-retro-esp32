@@ -8,7 +8,7 @@ and the measurements in the evidence logs.
 | # | Capability | Required | Why (evidence) |
 |---|---|---|---|
 | 1 | **Bluetooth Classic BR/EDR** radio and host stack | **Yes** | Printer speaks only BR/EDR SPP (EXP-001/002/009). BLE alone is not enough. |
-| 2 | SDP client: query UUID `0x1101`, read the RFCOMM channel | Yes | Channel alternates 1/2 (EXP-003/010) |
+| 2 | SDP client: query UUID `0x1101`, read the RFCOMM channel | Yes | Channel is 1 or 2 and changes (EXP-003/010) |
 | 3 | RFCOMM client (initiator) | Yes | Host connects; printer never connects out |
 | 4 | Secure Simple Pairing, IO capability NoInputNoOutput, auto-accept | Yes | First link pairs "just works" (EXP-009, 021) |
 | 5 | Persistent link-key storage | Yes | Later links are authenticated with the key (EXP-007, 021) |

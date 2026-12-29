@@ -19,7 +19,7 @@ This specification describes **one** printer. It does not claim to cover every P
 | Feature | ESP32-S31 (SPP) | iOS app (iAP2) | macOS (SPP) |
 |---|---|---|---|
 | Discovery by name `Kodak Instant` | CONFIRMED | n/a | CONFIRMED (name seen) |
-| SDP Serial Port channel | CONFIRMED (1/2 alternating) | — | CONFIRMED |
+| SDP Serial Port channel | CONFIRMED (1 or 2, changes) | — | CONFIRMED |
 | SSP just-works pairing | CONFIRMED | system pairing | CONFIRMED (silent) |
 | Bond repair after stale key | CONFIRMED (EXP-021) | n/a | not tested |
 | PPVP handshake | CONFIRMED | CONFIRMED (inside iAP2) | **fails** (no data; Apple OUI) |
@@ -35,7 +35,7 @@ This specification describes **one** printer. It does not claim to cover every P
 | Other firmware versions | Different info reply expectations (iOS sends `p2 = 3`, Android `0x25`); pull sizes; error codes. |
 | Other P210R revisions | The Android app maps type ids 22–29, 12, 52, 62 (SPP) **and 102 (BLE)** to "P210R" (android-static, `p015b5/e.java:60-71`). Units reporting another type id may differ, and a type-102 unit would use BLE, which this specification does not cover. |
 | Other printer models | The same app supports other Prinics/Kodak models by type id. **Not covered.** |
-| Apple OUI rule | Verified with two Apple OUIs on one unit; the rule could be based on another attribute. |
+| Apple OUI rule | Verified with one Apple OUI (`70:8C:F2`) from two hosts on one unit; the rule could be based on another attribute. |
 | Battery / temperature fields | Meanings INFERRED; scaling unverified. |
 | Bluetooth controller variants | Only a CSR controller (LMP 4.0) was seen; other hardware revisions may behave differently on sniff, timeouts or pairing. |
 

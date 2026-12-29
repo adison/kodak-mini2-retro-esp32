@@ -19,7 +19,7 @@
 | 功能 | ESP32-S31（SPP） | iOS App（iAP2） | macOS（SPP） |
 |---|---|---|---|
 | 以名稱 `Kodak Instant` 搜尋 | CONFIRMED | n/a | CONFIRMED（看到名稱） |
-| SDP Serial Port channel | CONFIRMED（1/2 交替） | — | CONFIRMED |
+| SDP Serial Port channel | CONFIRMED（1 或 2，會變） | — | CONFIRMED |
 | SSP just works 配對 | CONFIRMED | 系統配對 | CONFIRMED（無提示） |
 | link key 過期後修復配對 | CONFIRMED（EXP-021） | n/a | 未測 |
 | PPVP 握手 | CONFIRMED | CONFIRMED（在 iAP2 內） | **失敗**（沒資料；Apple OUI） |
@@ -35,7 +35,7 @@
 | 其他韌體版本 | info 回覆的期望值不同（iOS 送 `p2 = 3`、Android 送 `0x25`）；拉取大小；錯誤碼。 |
 | 其他 P210R 版本 | Android App 把 type id 22–29、12、52、62（SPP）**以及 102（BLE）** 都對應到「P210R」（android-static，`p015b5/e.java:60-71`）。回報其他 type id 的機台可能不同，type 102 的機台會走 BLE，不在本規格範圍。 |
 | 其他印表機型號 | 同一個 App 依 type id 支援其他 Prinics/Kodak 型號。**不涵蓋。** |
-| Apple OUI 規則 | 在一台機器上用兩個 Apple OUI 驗證；規則也可能是依其他屬性。 |
+| Apple OUI 規則 | 在一台印表機上用一個 Apple OUI（`70:8C:F2`）、兩台主機驗證；規則也可能是依其他屬性。 |
 | 電池／溫度欄位 | 意義 INFERRED；換算未驗證。 |
 | 藍牙控制器版本 | 只看過 CSR 控制器（LMP 4.0）；其他硬體版本在 sniff、逾時或配對上可能不同。 |
 

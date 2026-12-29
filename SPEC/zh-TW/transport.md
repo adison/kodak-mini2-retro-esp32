@@ -6,10 +6,10 @@ PPVP 跑在 Bluetooth Classic RFCOMM 位元組串流上。本文件涵蓋 PPVP �
 
 | 需求 | 說明 | 標籤 | 證據 |
 |---|---|---|---|
-| Bluetooth Classic（BR/EDR） | 從未看到印表機發 BLE 廣播；所有列印都走 BR/EDR。**主機支援 BLE 不能取代** Classic SPP。 | CONFIRMED | EXP-001（無 BLE 廣播）、EXP-002、EXP-009 |
+| Bluetooth Classic（BR/EDR） | 從未看到印表機發 BLE 廣播；所有列印都走 BR/EDR。**主機支援 BLE 不能取代** Classic SPP。 | CONFIRMED（每次列印都走 BR/EDR）；沒有 BLE 為 OBSERVED（一次 20 秒掃描） | EXP-001（無 BLE 廣播）、EXP-002、EXP-009 |
 | SPP over RFCOMM | 資料走 SDP 紀錄「Serial Port」（UUID `0x1101`，record handle `0x0001000F`；macOS 看不到名稱，Bluedroid 看到 "SerialPort"）的 RFCOMM channel。 | CONFIRMED | EXP-003、EXP-009 |
 | 主機角色 | 由主機發起（master/central）：page、SDP、RFCOMM 連線。印表機從不主動連主機。 | CONFIRMED | EXP-009…021 |
-| 每次連線前都做 SDP | Serial Port 的 channel 號碼**不固定**：連續連線時 1 和 2 交替（Mac、ESP32 都是）。主機每次都要從 SDP 讀。 | CONFIRMED | EXP-003、EXP-005、EXP-010 |
+| 每次連線前都做 SDP | Serial Port 的 channel 號碼**不固定**：看過 1 和 2，而且連線之間會變（Mac、ESP32 都是）。主機每次都要從 SDP 讀。 | CONFIRMED | EXP-003、EXP-005、EXP-010 |
 | iAP2 紀錄 | 第二筆紀錄，UUID `00000000-deca-fade-deca-deafdecacaff`（"Apple Inc."），RFCOMM channel 15（從 macOS 看到）。只有 Apple 主機用。 | CONFIRMED | EXP-003、EXP-020 |
 
 ## 2. 建立連線
@@ -39,7 +39,7 @@ PPVP 跑在 Bluetooth Classic RFCOMM 位元組串流上。本文件涵蓋 PPVP �
 | Mac（macOS 26） | Apple | RFCOMM 開啟但 0 byte，5–8 秒後斷線 | 印表機每秒送 iAP2 detect `FF 55 02 00 EE 10` | EXP-003…008、EXP-020 |
 
 - **這台印表機 CONFIRMED：** 印表機依主機位址的 OUI 決定走一般 PPVP 還是 iAP2。要走一般 SPP 的主機**不能用 Apple OUI**。
-- 實驗範圍：兩個 Apple OUI（Mac 自己的和 `70:8C:F2`）、一台印表機。印表機是用 Apple OUI 清單還是其他條件
+- 實驗範圍：一個 Apple OUI（`70:8C:F2`，就是 Mac 自己的），兩台主機（Mac 與 ESP32），一台印表機。印表機是用 Apple OUI 清單還是其他條件
   （Class of Device、Device ID 紀錄）判斷，UNKNOWN。
 - Apple 主機（iPhone App）透過 iAP2 列印：detect → link sync → MFi 認證（印表機提供憑證並簽署 challenge）→
   identification → External Accessory session `com.prinics.ppvp3`，裡面是同樣的 PPVP 訊框。印表機→主機的每個 EA 封包

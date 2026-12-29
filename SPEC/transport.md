@@ -6,10 +6,10 @@ PPVP runs over a Bluetooth Classic RFCOMM byte stream. This document covers ever
 
 | Requirement | Detail | Label | Evidence |
 |---|---|---|---|
-| Bluetooth Classic (BR/EDR) | The printer was never seen advertising BLE; all printing used BR/EDR. **BLE support on a host is not a substitute** for Classic SPP. | CONFIRMED | EXP-001 (no BLE adverts), EXP-002, EXP-009 |
+| Bluetooth Classic (BR/EDR) | The printer was never seen advertising BLE; all printing used BR/EDR. **BLE support on a host is not a substitute** for Classic SPP. | CONFIRMED (BR/EDR used for every print); BLE absence OBSERVED (one 20 s scan) | EXP-001 (no BLE adverts), EXP-002, EXP-009 |
 | SPP over RFCOMM | Data travels on the RFCOMM channel of the SDP record "Serial Port" (UUID `0x1101`, record handle `0x0001000F`, no service name over macOS; "SerialPort" over Bluedroid). | CONFIRMED | EXP-003, EXP-009 |
 | Host role | Host initiates (master/central): page, SDP, RFCOMM connect. The printer never connected to a host on its own. | CONFIRMED | EXP-009…021 |
-| SDP before every connect | The Serial Port channel number is **not fixed**: 1 and 2 alternated between successive connections (Mac, ESP32). A host must read it from SDP each time. | CONFIRMED | EXP-003, EXP-005, EXP-010 |
+| SDP before every connect | The Serial Port channel number is **not fixed**: channels 1 and 2 were both seen and it changed between connections (Mac, ESP32). A host must read it from SDP each time. | CONFIRMED | EXP-003, EXP-005, EXP-010 |
 | iAP2 record | A second record, UUID `00000000-deca-fade-deca-deafdecacaff` ("Apple Inc."), on RFCOMM channel 15 (seen from macOS). Only used by Apple hosts. | CONFIRMED | EXP-003, EXP-020 |
 
 ## 2. Connection establishment
@@ -41,7 +41,7 @@ shared by other Kodak "Instant" models [INFERRED: name is a product family name;
 
 - **CONFIRMED for this unit:** the printer chooses between plain PPVP and iAP2 from the host address OUI.
   A host that must use plain SPP **must not use an Apple OUI**.
-- Scope of the experiment: two Apple OUIs (the Mac's own and `70:8C:F2`), one printer. Whether the printer
+- Scope of the experiment: one Apple OUI (`70:8C:F2`, the Mac's own) from two hosts (the Mac and the ESP32), one printer. Whether the printer
   uses a list of Apple OUIs or another rule (Class of Device, Device ID record) is UNKNOWN.
 - Apple hosts (iPhone app) print through iAP2: detect → link sync → MFi authentication (the printer supplies
   a certificate and signs a challenge) → identification → External Accessory session `com.prinics.ppvp3`
