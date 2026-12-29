@@ -1,0 +1,10 @@
+# Exp 020B: listen-only on the Serial Port channel with an Apple-OUI host address.
+# The OUI 70:8C:F2 is the Mac's (Apple); the last 3 bytes are made up.
+# Build: -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.printer;sdkconfig.exp020b"
+CONFIG_P210R_HOST_BDADDR="70:8c:f2:5a:02:0b"
+# CONFIG_P210R_PROBE_HELLO_REPLY is not set
+# CONFIG_P210R_PROBE_INFO_REPLY is not set
+# CONFIG_P210R_PROBE_KEEPALIVE3 is not set
+# CONFIG_P210R_PROBE_PHASED is not set
+# CONFIG_P210R_PROBE_PRINT is not set
+CONFIG_P210R_LISTEN_SECONDS=20

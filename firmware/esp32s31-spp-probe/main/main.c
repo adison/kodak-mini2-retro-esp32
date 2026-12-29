@@ -244,6 +244,9 @@ static esp_err_t start_bt(void)
         r = nvs_flash_init();
     }
     ESP_ERROR_CHECK(r);
+    if (!board_apply_host_bdaddr()) {
+        return ESP_ERR_INVALID_ARG;
+    }
     ESP_ERROR_CHECK(esp_bt_controller_mem_release(ESP_BT_MODE_BLE));
     esp_bt_controller_config_t bt_cfg = BT_CONTROLLER_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_bt_controller_init(&bt_cfg));

@@ -5,6 +5,13 @@ menu "P210R SPP probe"
         help
             Put the real address in sdkconfig.printer (git-ignored), never in sdkconfig.defaults.
 
+    config P210R_HOST_BDADDR
+        string "Exp 020: use this Bluetooth address for the ESP32 (empty = factory address)"
+        default ""
+        help
+            Set before the controller starts (esp_iface_mac_addr_set, ESP_MAC_BT). Exp 020B
+            uses an Apple OUI to test whether the printer goes silent for Apple hosts.
+
     config P210R_LISTEN_SECONDS
         int "Seconds to keep the SPP channel open"
         range 5 120

@@ -24,7 +24,7 @@
 | 配對 | SSP just works；主機 IO capability = NoInputNoOutput 即可 | Confirmed |
 | RFCOMM 安全等級 | 不需 authenticate（`ESP_SPP_SEC_NONE`） | Confirmed |
 | 主機角色 | Master / initiator | Confirmed |
-| Apple 主機 | 印表機改走 iAP2，**macOS 開 SPP 會被冷落並斷線**；iPhone 只能用官方 App | Confirmed |
+| Apple 主機 | 印表機看**主機位址的 OUI**：Apple OUI → 只在 iAP2 服務（UUID `00000000-deca-fade-…`）上說話，SerialPort 不回應並逾時斷線。ESP32 換成 Apple OUI 也一樣（Exp 020B）。**主機位址不可用 Apple OUI** | Confirmed（Exp 020、020B） |
 | 印表機自動關機 | 閒置數分鐘後關機；呼叫會得到 HCI Page Timeout（0x04） | Confirmed |
 
 ## 3. 訊框格式（雙向相同）
@@ -127,7 +127,7 @@ off 8   N B  payload
 | keepalive 插進影像資料中 | 多個 task 同時寫入 | 整個訊框（含 payload）在同一把 mutex 下寫完 |
 | 在 SPP callback 裡傳大資料卡死 | 等待的寫入事件由同一個 callback 執行緒送出 | 傳輸放在獨立 task |
 | 連不上 | 印表機已自動關機（Page Timeout） | 重新開機印表機後再試 |
-| macOS 連得上但沒資料 | 印表機對 Apple 主機走 iAP2 | 改用非 Apple 主機（ESP32） |
+| macOS 連得上但沒資料 | 印表機看到 Apple OUI，就只走 iAP2（需要 MFi 認證） | 改用非 Apple 主機（ESP32）；ESP32 不要改成 Apple OUI 的位址 |
 | channel 寫死就失敗 | SPP channel 每次可能不同 | 每次先查 SDP |
 
 ## 8. 參考實作（ESP32-S31）
@@ -142,3 +142,35 @@ off 8   N B  payload
 | `tools/esp32_serial_log.py` | 在 Mac 端記錄 USB CDC log，輸出 `.log/.bin/.json` |
 
 建置與燒錄步驟：probe 見 `RUNBOOK.md` D-4，相機印表機見 `firmware/p210r-camera/README.md`。
+
+## 9. iAP2 與 SPP 的差別（Exp 002、020、020B）
+
+兩條路裡面的 PPVP 訊框完全相同，差別在外面多包幾層，以及印表機怎麼選路。
+
+```
+SPP（非 Apple 主機）：RFCOMM 資料 = [PPVP 標頭 8 B][payload]
+iAP2（Apple 主機）： RFCOMM 資料 = [FF 5A][長度 2][控制][seq][ack][session][標頭校驗]
+                                    [payload…][payload 校驗]
+  session 10（控制）：[40 40][長度 2][訊息 ID 2][參數…]
+  session 11（EA）  ：[EA session id 2][00，只有印表機送的有][PPVP 標頭 8][payload]
+```
+
+| 項目 | SPP | iAP2 |
+|---|---|---|
+| 服務 | SerialPort（UUID 0x1101） | iAP2 紀錄（UUID `00000000-deca-fade-deca-deafdecacaff`） |
+| 誰先開口 | 印表機送 PPVP `64 00` | 印表機每秒送 iAP2 detect `FF 55 02 00 EE 10` |
+| 傳 PPVP 前 | 沒有其他步驟 | detect → link sync → MFi 認證 → 身分識別 → 開 EA session（`com.prinics.ppvp3`） |
+| 每個封包的額外開銷 | 0 | 9 B 標頭 + 1 B 校驗 + 2 B EA id |
+| 需要 MFi | 不需要 | 需要（印表機提供憑證並簽名） |
+
+**印表機怎麼選路：** 看主機藍牙位址的 OUI。
+
+| 主機 | OUI | SerialPort 上 | iAP2 紀錄上 |
+|---|---|---|---|
+| ESP32 原廠位址 | Espressif | 送 `64 00` | 沒測過 |
+| ESP32 新位址（對照組） | Espressif `24:0A:C4` | 送 `64 00` | 沒測過 |
+| ESP32 新位址（020B） | Apple `70:8C:F2` | RFCOMM 沒打開，約 20 s 後逾時 | 沒測過 |
+| Mac | Apple | 0 byte，逾時斷線 | 每秒送 detect，連線不斷 |
+
+- Mac 在 iAP2 紀錄上回送一次 detect，印表機**沒有**進到 link sync，原因不明（Exp 020 A2）。
+- 還沒測：裝置類別（Class of Device）和 Device ID 會不會也有影響；印表機是比對 OUI 清單還是用別的規則。

@@ -156,6 +156,26 @@ pointed at one blind spot in the detector. The agent could not see the screen.
 | 18:10 | A | Log on the right port | Camera gives no frames (DQBUF timeouts); cause unknown |
 | 18:10 | H | "Stop; continue tomorrow; commit" | `75b0d84`, not yet tested on hardware |
 
+## Phase 8 — Docs, then why Apple hosts get silence (2026-12-29, 01:32–02:27 UTC)
+
+| Time | Who | Step | Result → decision |
+|---|---|---|---|
+| 01:32 | H | Recorded to-dos #1–#6 | `TODO.md` |
+| 01:41 | H | "backup chat log"; 01:43 "do #6 and #1" | Transcript backed up; WORKLOG, article, flow summary written |
+| 01:55 | H | Article: add "learn from this" for beginners; explain every term | Section added; `GLOSSARY_zh-TW.md` |
+| 02:02 | H | "Explain iAP2 vs SPP; guess why the printer goes quiet" | A: best guess "the printer spots an Apple host and turns SPP off"; proposed tests A–E |
+| 02:06 | H | "If I power on the printer now, can you run the tests?" | A added `--service iap2` to `spp_listen.py` (1 new test) |
+| 02:07 | A | **Exp 020 A**: Mac on the printer's iAP2 record (RFCOMM 15), listen-only | Printer sends iAP2 detect once a second, link stays up → it speaks iAP2 to the Mac |
+| 02:08 | A | Exp 020 A2: Mac answers one detect | No link sync; reason unknown (no HCI capture) |
+| 02:11 | H→A | "ESP32 is ready"; probe option `P210R_HOST_BDADDR` (`esp_iface_mac_addr_set`) | Built a listen-only probe with the Mac's Apple OUI |
+| 02:15 | A | Flashed (board was in download mode); **Exp 020B** | Pairing OK, RFCOMM never opens, link times out: same as the Mac |
+| 02:16 | A | Needed a control: a new address with a non-Apple OUI | Built and waited for download mode |
+| 02:21 | H→A | Download mode again. First flash broke off (USB dropped); second flash OK, but the logger got a wrong port (`nullglob` bug in A's script) | A attached the logger by hand; no data lost |
+| 02:25 | A | **Control** (Espressif OUI, also new) | `64 00` 3 ms after open → the trigger is the OUI, not "new address" |
+
+Lesson: one change at a time, plus a control that differs only in that change. Two
+runs answered a question that four Mac experiments could not.
+
 ## Agent mistakes (for the next project)
 
 | Mistake | Found by | Cost |
@@ -169,6 +189,7 @@ pointed at one blind spot in the detector. The agent could not see the screen.
 | Two wrong orientation fixes | Human, looking at the screen | Two flashes |
 | Replies in English, once in Simplified Chinese | Human (twice) | Trust |
 | Logger grabbed the stale download port | Agent, reading the empty log | One test lost |
+| `nullglob` in a watcher script turned `ls /dev/cu.usbmodem*` into `ls` of the build folder | Agent, reading the traceback | One retry |
 
 ## What only the human could do
 

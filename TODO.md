@@ -66,3 +66,45 @@ is tracked in the agent memory note `camera-printer-status`, not here.
   then add an entry as each step happens.
 - Open questions: article language (ZH-TW/English) and length; should the work log stay
   private (it has the full address, device names and the email) or be cleaned for the repo?
+
+## 7. `enhance` branch: more ways to trigger SHOOT
+- [ ] Create an `enhance` branch from main. Add triggers that take a photo:
+  - voice (a spoken word, e.g. "cheese");
+  - gesture (e.g. a wave or a thumbs-up, from the camera or a gesture sensor);
+  - presence (PIR / mmWave human-presence sensor as an on/off switch).
+- Requirement: a trigger works only when its hardware is there. Without the input
+  hardware, nothing changes (same screens, same boot, no errors on screen).
+- Design idea:
+  - Detect each device at boot (I2C address probe, BSP module detect, or a Kconfig
+    switch for parts that cannot be detected). Log which triggers are active.
+  - Each trigger only calls the same "shoot" path the AI key uses, so print
+    confirmation stays required (a trigger can never print by itself).
+  - Keep detection code in its own module with host tests (the trigger logic,
+    debounce/cool-down) like `tap_filter`.
+- Hardware chosen (2026-12-29): **ESP-Mosaico Interaction module** (V1.1). From the vendor
+  sheet: 6 addressable RGB LEDs (WS2812), 2 buttons (left/right) with touch & key pads,
+  PIR motion sensor (120°, 6 m), ambient light sensor (LDR), 940 nm IR emitter (40°).
+  - BSP support: `components/mosaico_module_interact` in the pinned BSP. It finds the
+    module through `mosaico_module_mgr` (module EEPROM descriptor, presence debounce).
+    So "only when the module is plugged in" comes for free [INFERRED, read from the
+    README and header; not run yet].
+  - Mapping idea: PIR → presence trigger (shoot after a short countdown on the LEDs);
+    left/right buttons → RETAKE / SHOOT; LEDs → countdown and status (connecting,
+    printing pass); ambient light → "too dark" hint.
+  - Not on this module: a microphone (voice) and a gesture sensor. Voice needs another
+    mic; gestures could come from the camera image or the PIR [GUESS].
+  - The camera uses the left slot; the Interaction module would take another slot
+    [INFERRED]. Check the slot count and whether both run at once.
+- Open questions: voice and gesture hardware; countdown length; cool-down between shots;
+  should PIR shoot only once per person passing?
+
+## 8. Finish the Apple-host tests (Exp 020)
+- Done: A (the printer speaks iAP2 to the Mac on its iAP2 record) and B (an Apple OUI
+  alone makes the printer silent to the ESP32). See `EVIDENCE_LOG.md`.
+- [ ] A2 again with a Mac HCI capture: did the Mac's iAP2 detect reach the air?
+- [ ] C: ESP32 with a laptop Class of Device (factory OUI).
+- [ ] D: ESP32 with an Apple Device ID (PnP) SDP record (factory OUI).
+- [ ] E: ESP32 opens the printer's iAP2 record. Does it get detect too?
+- [ ] Is it one Apple OUI or a list? Try a second Apple OUI.
+- All listen-only, no sheet. Each needs a probe flash (download mode); the camera app
+  must be flashed back afterwards.

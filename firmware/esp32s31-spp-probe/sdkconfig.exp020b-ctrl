@@ -1,0 +1,10 @@
+# Exp 020B control: same as 020B, but a non-Apple (Espressif OUI 24:0A:C4) new address.
+# Same "new, never paired" state as 020B; only the OUI differs.
+# Build: -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.printer;sdkconfig.exp020b-ctrl"
+CONFIG_P210R_HOST_BDADDR="24:0a:c4:5a:02:0c"
+# CONFIG_P210R_PROBE_HELLO_REPLY is not set
+# CONFIG_P210R_PROBE_INFO_REPLY is not set
+# CONFIG_P210R_PROBE_KEEPALIVE3 is not set
+# CONFIG_P210R_PROBE_PHASED is not set
+# CONFIG_P210R_PROBE_PRINT is not set
+CONFIG_P210R_LISTEN_SECONDS=20

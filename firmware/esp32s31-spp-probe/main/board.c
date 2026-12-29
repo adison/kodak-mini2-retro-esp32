@@ -3,6 +3,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_err.h"
+#include "esp_mac.h"
+#include "sdkconfig.h"
+#include "probe_log.h"
 #include "tinyusb.h"
 #include "tinyusb_default_config.h"
 #include "tinyusb_cdc_acm.h"
@@ -44,4 +47,22 @@ void board_console_start(void)
         vTaskDelay(pdMS_TO_TICKS(100));
     }
     vTaskDelay(pdMS_TO_TICKS(300));
+}
+
+bool board_apply_host_bdaddr(void)
+{
+    if (CONFIG_P210R_HOST_BDADDR[0] == 0) {
+        return true;   /* factory address */
+    }
+    uint8_t mac[6];
+    if (!board_parse_bdaddr(CONFIG_P210R_HOST_BDADDR, mac) || (mac[0] & 1)) {
+        log_line("ERR", "P210R_HOST_BDADDR invalid (needs aa:bb:cc:dd:ee:ff, unicast)");
+        return false;
+    }
+    esp_err_t r = esp_iface_mac_addr_set(mac, ESP_MAC_BT);
+    uint8_t now[6] = {0};
+    esp_read_mac(now, ESP_MAC_BT);
+    log_line("HOST_ADDR", "set %02x:%02x:%02x:xx:xx:xx -> %s, now %02x:%02x:%02x:xx:xx:xx",
+             mac[0], mac[1], mac[2], esp_err_to_name(r), now[0], now[1], now[2]);
+    return r == ESP_OK && now[0] == mac[0] && now[1] == mac[1] && now[2] == mac[2];
 }

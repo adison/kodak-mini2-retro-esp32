@@ -191,7 +191,7 @@ Source: `captures/bluetooth/ios-print-001.pklg`. Parsed with `tools/pklg_extract
 
 Implication for ESP32 [INFERRED]:
 - Use plain SPP to the "Serial Port" record (channel from SDP) and send PPVP frames directly. This is the Android path and needs no MFi.
-- **Confirmed (Exp 009)**: the SPP channel speaks raw PPVP to an ESP32-S31 host. The printer sends `0x64` p1=0 first. A macOS host gets nothing (the printer probably detects Apple hosts and expects iAP2) [INFERRED].
+- **Confirmed (Exp 009)**: the SPP channel speaks raw PPVP to an ESP32-S31 host. The printer sends `0x64` p1=0 first. A macOS host gets nothing on this channel. **Confirmed (Exp 020, 020B)**: the printer picks its mode from the host address OUI. Towards an Apple OUI it is silent on the Serial Port channel and the link times out; on its iAP2 record (UUID `00000000-deca-fade-deca-deafdecacaff`, RFCOMM 15 from the Mac) it sends iAP2 detect `FF 55 02 00 EE 10` once a second. An ESP32 with an Apple OUI address gets the same silence; with a new Espressif-OUI address it gets `64 00` at once.
 
 ### PPVP framing
 
@@ -235,7 +235,7 @@ Other observations:
 
 ## Open items
 
-1. SPP from a non-Apple host: **raw PPVP confirmed** (Exp 009, ESP32-S31). The printer opens with `64 00 00 00 00 00 00 00` 1 ms after RFCOMM open; the Android app answers `64 01 …` [INFERRED]. From macOS the printer stays silent and its radio drops (Exp 003–008). Exp 010: host reply `64 01 …` makes the printer send the `0x02` info frame (fw 6.4, type 52) 16 ms later. Blue LED turns on at the hello reply and off at close (Exp 012, Likely). Next: info reply + keepalive (Exp 011).
+1. SPP from a non-Apple host: **raw PPVP confirmed** (Exp 009, ESP32-S31). The printer opens with `64 00 00 00 00 00 00 00` 1 ms after RFCOMM open; the Android app answers `64 01 …` [INFERRED]. From macOS the printer stays silent and its radio drops (Exp 003–008); the cause is the Apple OUI of the host address (Exp 020B, Confirmed). Exp 010: host reply `64 01 …` makes the printer send the `0x02` info frame (fw 6.4, type 52) 16 ms later. Blue LED turns on at the hello reply and off at close (Exp 012, Likely). Next: info reply + keepalive (Exp 011).
 2. Does the printer accept a JPEG from a non-Prinics encoder? Exp 014a: the S31 hardware encoder at quality 97 gives the **same tables** as the iOS file; only the segment layout and an extra COM differ. Print acceptance is still untested.
 3. ~~Is the 180° rotation required?~~ Answered (Exp 013): the printer prints the JPEG as sent, with row 0 at the edge that exits first. The app pre-rotates 180°, so the source image reads upright when the exit edge is held at the bottom [INFERRED]. Our encoder must also rotate 180° to match the app.
 4. What do status body[0] (1 byte), body[7] values 5 and 6, and the type `0x32` fields mean?

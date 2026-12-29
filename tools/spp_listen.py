@@ -14,7 +14,8 @@ Outputs (never overwritten; names carry a UTC timestamp):
   <out-dir>/spp-listen-<UTC>.bin   raw bytes received, unmodified
   <out-dir>/spp-listen-<UTC>.json  metadata: UTC times, status, chunks, SHA-256,
                                    optional SDP records, PPVP frame summary
-With --sdp and no --channel, the SDP "Serial Port" (0x1101) channel is used.
+With --sdp and no --channel, the SDP channel of --service is used: "spp" = Serial Port
+(0x1101, default) or "iap2" = the printer's iAP2 record (Exp 019a: listen-only there).
 Exit codes: 0 data received, 2 channel open/SDP/write failed, 3 opened but no data.
 """
 import argparse
@@ -37,6 +38,8 @@ PROBES = {
     "iap2-detect": [(0.5, IAP2_DETECT)],
 }
 SERIAL_PORT_UUID = "00001101"
+IAP2_UUID = "00000000decafadedecadeafdecacaff"
+SERVICES = {"spp": SERIAL_PORT_UUID, "iap2": IAP2_UUID}
 
 
 def utc_now() -> str:
@@ -134,11 +137,15 @@ def rfcomm_channel(protocol_list) -> "int | None":
     return None
 
 
-def serial_port_channel(records: list) -> "int | None":
+def service_channel(records: list, uuid: str) -> "int | None":
     for r in records:
-        if r.get("service_classes") == SERIAL_PORT_UUID or SERIAL_PORT_UUID in (r.get("service_classes") or []):
+        if r.get("service_classes") == uuid or uuid in (r.get("service_classes") or []):
             return r.get("rfcomm_channel")
     return None
+
+
+def serial_port_channel(records: list) -> "int | None":
+    return service_channel(records, SERIAL_PORT_UUID)
 
 
 def sdp_records(device, wait: float) -> list:
@@ -174,6 +181,8 @@ def main() -> int:
     ap.add_argument("--address", required=True, help="printer BD_ADDR, e.g. 00-11-22-33-44-55")
     ap.add_argument("--channel", type=int, help="RFCOMM channel (not fixed); default: SDP Serial Port, needs --sdp")
     ap.add_argument("--seconds", type=float, default=20.0, help="listen duration after open")
+    ap.add_argument("--service", choices=sorted(SERVICES), default="spp",
+                    help="which SDP record picks the channel when --channel is not given")
     ap.add_argument("--sdp", action="store_true", help="run an SDP query first and record services")
     ap.add_argument("--sdp-only", action="store_true", help="run the SDP query and exit; no RFCOMM channel")
     ap.add_argument("--probe", choices=sorted(PROBES), help="send one fixed probe schedule (see top of file)")
@@ -208,14 +217,15 @@ def main() -> int:
         print(f"wrote {json_path}")
         return 0
     if a.channel is None:
-        a.channel = serial_port_channel(meta.get("sdp", []))
+        a.channel = service_channel(meta.get("sdp", []), SERVICES[a.service])
         meta["channel"] = a.channel
+        meta["service"] = a.service
         if a.channel is None:
             print("Observed: no RFCOMM channel chosen. Possible cause: --channel missing and SDP returned no "
-                  "Serial Port record. Do: pass --sdp, or --channel N from a --sdp-only run.", file=sys.stderr)
+                  f"{a.service} record. Do: pass --sdp, or --channel N from a --sdp-only run.", file=sys.stderr)
             device.closeConnection()
             return 2
-        print(f"Using SDP Serial Port channel {a.channel}")
+        print(f"Using SDP {a.service} channel {a.channel}")
 
     delegate = build_delegate(meta)
     status, channel = device.openRFCOMMChannelSync_withChannelID_delegate_(None, a.channel, delegate)

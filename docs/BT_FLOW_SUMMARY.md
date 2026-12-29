@@ -77,10 +77,12 @@ Baseline JPEG、640×1024 直式、4:4:4，補零到 1 KiB 的倍數。印表機
 - 還沒確認：ESP32 的 NVS 裡可能還留著 Exp 009 配對時存的金鑰 [UNVERIFIED]。要確認
   「完全不需配對」，得清掉 NVS 後再測一次。
 
-## Apple 主機為什麼不行
+## Apple 主機為什麼不行（Confirmed，Exp 020、020B）
 
-- **看到的狀況**：macOS 開 SPP 可以連上，鑑權和加密也都完成，但印表機一個 byte 都不送，
+- **看到的狀況**：macOS 開 SerialPort 可以連上，鑑權和加密也都完成，但印表機一個 byte 都不送，
   幾秒後就停止回應。
-- **可能原因**：印表機把 Apple 主機當成 iAP2（MFi）主機，iOS App 走的也是 iAP2
-  [INFERRED]。
-- **怎麼做**：改用非 Apple 的主機，例如 ESP32。iPhone 只能透過官方 App 列印。
+- **原因**：印表機看主機藍牙位址的 OUI。看到 Apple 的 OUI，就只在自己的 iAP2 服務上說話：
+  Mac 連那個服務時，印表機每秒送一次 iAP2 detect。ESP32 把位址換成 Apple OUI 之後，也一樣
+  被冷落；換成非 Apple 的新位址，就馬上收到 `64 00`。
+- **怎麼做**：用非 Apple 的主機，例如 ESP32，而且**不要把主機位址設成 Apple OUI**。iPhone 只能
+  透過官方 App（iAP2 + MFi）列印。詳見說明書第 9 節。
