@@ -77,12 +77,25 @@ Baseline JPEG、640×1024 直式、4:4:4，補零到 1 KiB 的倍數。印表機
 - 還沒確認：ESP32 的 NVS 裡可能還留著 Exp 009 配對時存的金鑰 [UNVERIFIED]。要確認
   「完全不需配對」，得清掉 NVS 後再測一次。
 
-## Apple 主機為什麼不行（Confirmed，Exp 020、020B）
+## Apple 裝置：要走 iAP2，不能直接用 SPP（Confirmed，Exp 002、020、020B）
 
-- **看到的狀況**：macOS 開 SerialPort 可以連上，鑑權和加密也都完成，但印表機一個 byte 都不送，
-  幾秒後就停止回應。
-- **原因**：印表機看主機藍牙位址的 OUI。看到 Apple 的 OUI，就只在自己的 iAP2 服務上說話：
-  Mac 連那個服務時，印表機每秒送一次 iAP2 detect。ESP32 把位址換成 Apple OUI 之後，也一樣
-  被冷落；換成非 Apple 的新位址，就馬上收到 `64 00`。
-- **怎麼做**：用非 Apple 的主機，例如 ESP32，而且**不要把主機位址設成 Apple OUI**。iPhone 只能
-  透過官方 App（iAP2 + MFi）列印。詳見說明書第 9 節。
+**iPhone 可以印**，官方 App 走的是 iAP2（Exp 002 就是這樣錄到的）。不行的是「從 Apple 裝置
+直接用 SPP 送 PPVP」。
+
+| 主機 | SPP（SerialPort） | iAP2（印表機的 iAP2 服務） |
+|---|---|---|
+| iPhone + 官方 App | 不使用 | **可以列印**（Exp 002） |
+| Mac | 印表機不說話，連線逾時（Exp 003–008） | 印表機每秒送 detect；我們的工具還沒做完 iAP2 握手（Exp 020） |
+| ESP32，非 Apple OUI | **可以列印**（Exp 013、016） | 沒測過 |
+| ESP32，Apple OUI | 印表機不說話，連線逾時（Exp 020B） | 沒測過 |
+
+- **原因**：印表機看主機藍牙位址的 OUI。只要是 Apple 的 OUI，SerialPort 就不回應，只在 iAP2 服務上
+  說話。同一塊 ESP32 換成 Apple OUI 就被冷落，換成非 Apple 的新位址就馬上收到 `64 00`。
+- **對 ESP32 的意思**：主機位址**不要**設成 Apple OUI。
+- **自己寫 Apple 端程式的可能性**（都還沒驗證）：
+  - iOS：要用 ExternalAccessory 框架，在 App 裡宣告 `com.prinics.ppvp3`。上架需要配件廠商授權；
+    自己裝在手機上用，也許可行 [UNVERIFIED]。
+  - macOS：沒有給藍牙配件用的 ExternalAccessory，得自己在 RFCOMM 上實作 iAP2 的主機端
+    （detect、link sync、向印表機要 MFi 憑證、開 EA session）[INFERRED]。Exp 020 A2 只做到
+    detect，印表機還沒進入 link sync。
+- 詳見說明書第 9 節。

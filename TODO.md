@@ -92,7 +92,19 @@ is tracked in the agent memory note `camera-printer-status`, not here.
     left/right buttons → RETAKE / SHOOT; LEDs → countdown and status (connecting,
     printing pass); ambient light → "too dark" hint.
   - Not on this module: a microphone (voice) and a gesture sensor. Voice needs another
-    mic; gestures could come from the camera image or the PIR [GUESS].
+    mic.
+- Gesture trigger (user spec, 2026-12-29): from the **camera image**, detect the hand
+  sign "七" (seven): thumb and index finger open in an L shape.
+  - Plan A: a hand / hand-pose model (ESP-DL style). Whether ESP-DL models run on the
+    ESP32-S31 is not known yet [UNVERIFIED].
+  - Plan B, if no model can be loaded: find a **yellow L** in the image. Color threshold
+    on the UYVY frame we already have (yellow = high Y, low U), on a small sub-sampled
+    image every few frames; keep the largest yellow blob and check its shape is an L
+    (two arms at a right angle). Pure C, host-tested like `uyvy_check`.
+  - Both plans: N frames in a row before it counts, then a cool-down; it only starts
+    SHOOT (with a countdown), never a print.
+  - Open: what is the yellow L (a card, a glove, tape on the fingers)? Does a mirrored L
+    count too? How far from the camera?
   - The camera uses the left slot; the Interaction module would take another slot
     [INFERRED]. Check the slot count and whether both run at once.
 - Open questions: voice and gesture hardware; countdown length; cool-down between shots;

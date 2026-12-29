@@ -24,7 +24,7 @@
 | 配對 | SSP just works；主機 IO capability = NoInputNoOutput 即可 | Confirmed |
 | RFCOMM 安全等級 | 不需 authenticate（`ESP_SPP_SEC_NONE`） | Confirmed |
 | 主機角色 | Master / initiator | Confirmed |
-| Apple 主機 | 印表機看**主機位址的 OUI**：Apple OUI → 只在 iAP2 服務（UUID `00000000-deca-fade-…`）上說話，SerialPort 不回應並逾時斷線。ESP32 換成 Apple OUI 也一樣（Exp 020B）。**主機位址不可用 Apple OUI** | Confirmed（Exp 020、020B） |
+| Apple 主機 | **iPhone 官方 App 走 iAP2，可以列印。** 不能直接用 SPP：印表機看**主機位址的 OUI**，Apple OUI → 只在 iAP2 服務（UUID `00000000-deca-fade-…`）上說話，SerialPort 不回應並逾時斷線。ESP32 換成 Apple OUI 也一樣（Exp 020B）。**主機位址不可用 Apple OUI** | Confirmed（Exp 020、020B） |
 | 印表機自動關機 | 閒置數分鐘後關機；呼叫會得到 HCI Page Timeout（0x04） | Confirmed |
 
 ## 3. 訊框格式（雙向相同）
