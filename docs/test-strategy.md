@@ -5,7 +5,7 @@
 | Layer | What is tested | How | Hardware |
 |---|---|---|---|
 | Golden vectors | PPVP framing, captured frames, streams, the golden JPEG | `tests/test_vectors.py` + `tests/vectors/` | no |
-| Pure C firmware modules | `jpeg_normalize.c`, `printer_pick.c`, `tap_filter.c`, `uyvy_check.c` | compiled with host `cc`, driven from Python (`tests/c/*_main.c`) | no |
+| Pure C firmware modules | `jpeg_normalize.c`, `printer_pick.c`, `tap_filter.c`, `uyvy_check.c`, `pclk_sweep.c` | compiled with host `cc`, driven from Python (`tests/c/*_main.c`) | no |
 | Host tools | capture parsers, serial-log parser, `spp_listen` offline parts, JPEG compare | Python `unittest` | no |
 | Live, no paper | handshake + keepalive, discovery, bond repair | [`platform-requirements.md`](platform-requirements.md) §4 | printer, no sheet |
 | Live print | full job | evidence-log experiment, user approval per sheet | printer, 1 sheet |

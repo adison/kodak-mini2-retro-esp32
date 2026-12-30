@@ -9,6 +9,7 @@
 #include "mosaico_module_camera.h"
 #include "jpeg_normalize.h"
 #include "uyvy_check.h"
+#include "pclk_tune.h"
 #include "probe_log.h"
 #include "cam.h"
 
@@ -70,6 +71,7 @@ esp_err_t cam_init(void)
     mosaico_camera_get_info(s_cam, &info);
     log_line("CAM", "open %" PRIu32 "x%" PRIu32 " fmt=0x%08" PRIx32 " fps=%" PRIu32, info.width, info.height,
              info.pixel_format, info.frame_rate);
+    pclk_tune_start();   /* failure is logged; the driver defaults stay */
     return ESP_OK;
 }
 
@@ -134,8 +136,10 @@ static esp_err_t next_frame(mosaico_camera_frame_t *f, int tries)
         const uyvy_check_t c = uyvy_check(f->data, f->width, f->height, stride, CHECK_ROW_STEP);
         s_frames++;
         if (uyvy_frame_ok(&c)) {
+            pclk_tune_count(PCLK_FRAME_OK);
             return ESP_OK;
         }
+        pclk_tune_count(c.good == 0 ? PCLK_FRAME_SWAPPED : PCLK_FRAME_SLIP);
         s_bad_frames++;
         log_line("BAD_FRAME", "idx=%" PRIu32 " good=%" PRIu32 " bad=%" PRIu32 " first_bad_row=%" PRIu32
                  " total=%" PRIu32 "/%" PRIu32, f->index, c.good, c.bad, c.first_bad, s_bad_frames, s_frames);
@@ -192,7 +196,14 @@ esp_err_t cam_still_preview(uint16_t *rgb565)
     return s_still ? to_preview(s_still, s_still_w, s_still_h, s_still_stride, rgb565) : ESP_ERR_INVALID_STATE;
 }
 
-esp_err_t cam_resume(void) { return mosaico_camera_start_stream(s_cam); }
+esp_err_t cam_resume(void)
+{
+    esp_err_t r = mosaico_camera_start_stream(s_cam);
+    if (r == ESP_OK) {
+        pclk_tune_reapply();   /* in case the restart reset the edge or the sensor register */
+    }
+    return r;
+}
 
 static void __attribute__((unused)) rotate180_rgb888(uint8_t *p, size_t pixels)
 {

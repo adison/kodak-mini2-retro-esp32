@@ -69,3 +69,40 @@ Use one section per experiment. Preserve original capture files.
   - A link failure right after a good SDP answer means "in range but refused", not "not found".
   - Experiments that change the host address can break the saved bond of the normal app.
   - The search itself only needed a listen-only check (inquiry + connect), not a print.
+
+## Experiment 022 — DVP byte-phase slips: PCLK edge and delay sweep
+
+- Date/time: 2026-12-30T10:07Z–10:13Z (sweep) and 10:24Z–10:26Z (check), UTC. Camera app
+  `firmware/p210r-camera` with `pclk_tune.c` / `pclk_sweep.c`; no print, the printer was not contacted.
+- Method: one build cycles 8 receive settings (PCLK input edge × SC101IOT 0x3640 delay step 0–3), with
+  150 counted frames per setting per round, 3 rounds, odd rounds in reverse order, and 3 frames skipped
+  after each switch. Frames are judged by `uyvy_check` (Exp 015). PCLK edge: GPIO-matrix inversion of
+  `CAM_PCLK_PAD_IN_IDX` on GPIO 17.
+- Sweep (log `esp32-probe-20261230T100741Z.log`, SHA-256 prefix `21714775d3765e1d`):
+
+  | PCLK edge | Frames | Slips | Rate |
+  |---|---|---|---|
+  | normal (delay 0–3 combined) | 1800 | 318 (+3 whole-frame swaps) | 17.7% |
+  | inverted (delay 0–3 combined) | 1800 | 0 | 0% |
+
+  - Every round matched: normal 23–31 slips per 150 frames, inverted 0. After the sweep the build went
+    back to normal and the slips came back (about 17%).
+  - The delay knob did nothing: every write to 0x3640 read back `0x00`, so delays 1–3 were really
+    delay 0. The BSP patch writes the same register, and it may never have taken effect either
+    [INFERRED]. Cause unknown (address or page?) [UNKNOWN]; no SC101IOT datasheet available.
+  - Slip start rows were early this time (mean row 44; Exp 015b had none before row 144). This was the
+    same before, during and after the sweep, so the sweep did not cause it. Cause unknown.
+- Check with inverted PCLK as the build default (log `esp32-probe-20261230T102439Z.log`, SHA-256
+  prefix `289b3e1b89039e69`; the user stopped it after about 100 s): 9 bad frames in 1329 (0.7%). The
+  first 650 frames had none. The user was moving the camera (bright, dark, lens covered) during the run.
+  The logger opened after boot, so the `PCLK apply` line is not in this log [INFERRED from the rate:
+  the inverted edge was active]. User check: "很完美" (looks perfect).
+- Reading [INFERRED]: the normal edge samples too close to the sensor's data transitions (PCLK 37.5 MHz;
+  the driver's own table marks 720p at 20 MHz XCLK as "warning"). The inverted edge samples mid-bit.
+  The remaining 0.7% has not been explained; `uyvy_check` stays on to drop those frames.
+- Not tried: lower PCLK (needs an undocumented PLL register or another oscillator), drive strength
+  (no datasheet), scope and series resistor (no instrument).
+- Confidence: Confirmed (normal vs inverted rate, 3 interleaved rounds); Inferred (mechanism).
+- Change: `CONFIG_P210R_CAM_PCLK_INVERT` now defaults to `y`; `CONFIG_P210R_CAM_PCLK_SWEEP` (off) keeps
+  the sweep available.
+

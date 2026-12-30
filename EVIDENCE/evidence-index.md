@@ -25,6 +25,7 @@
 | EXP-020 | 2026-12-29 | Mac | iAP2 channel from macOS: printer sends detect `FF 55 02 00 EE 10` | 0 | EVIDENCE_LOG §020 |
 | EXP-020B | 2026-12-29 | ESP32-S31 | Apple OUI address → no PPVP; Espressif OUI control → `64 00` | 0 | EVIDENCE_LOG §020B |
 | EXP-021 | 2026-12-29 | ESP32-S31 | Stale link key → auth failure; bond removal and re-pair → print | 1 | EVIDENCE_LOG §021 |
+| EXP-022 | 2026-12-30 | ESP32-S31 | DVP slips: inverted PCLK edge 17.7% → 0% (sweep), 0.7% (check); 0x3640 delay ineffective | 0 | EVIDENCE_LOG §022 |
 
 "part1" = `EVIDENCE_LOG_part1.md`, "part2" = `EVIDENCE_LOG_part2.md`, "EVIDENCE_LOG" = `EVIDENCE_LOG.md`.
 Sheets used by recorded prints: 4 (EXP-002, 013, 016, 021).

@@ -33,6 +33,14 @@ The preview shows exactly the printed area (5:8, 280x448 on screen).
 5. `jpeg_normalize()` rewrites the header to the iOS layout (one DQT, one DHT,
    no COM). Then the file is zero-padded to a multiple of 1 KiB.
 
+## DVP receive timing (Exp 022)
+The app samples the camera data on the **inverted** PCLK edge (`CONFIG_P210R_CAM_PCLK_INVERT=y`,
+`pclk_tune.c`). On the normal edge, 17.7% of frames had a one-byte phase slip (rainbow stripes). Inverted,
+the sweep had 0% and a later check 0.7%. `uyvy_check` still drops the frames that slip anyway.
+To measure again, set `CONFIG_P210R_CAM_PCLK_SWEEP=y`: the log gets `SWEEP` lines per setting and a
+`SWEEP_SUM` table. The SC101IOT delay register 0x3640 reads back 0 after a write, so
+`CONFIG_P210R_CAM_PCLK_DELAY` has had no effect so far.
+
 ## Build and flash
 ```sh
 . ~/esp/esp-idf-master/export.sh

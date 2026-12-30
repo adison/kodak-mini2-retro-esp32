@@ -39,4 +39,36 @@ menu "P210R camera printer"
     config P210R_CAM_MIRROR
         bool "Mirror the image left-right (preview and print)"
         default n
+    config P210R_CAM_PCLK_INVERT
+        bool "Sample DVP data on the opposite PCLK edge"
+        default y
+        help
+            GPIO-matrix inversion of the CAM_PCLK input. Exp 022 sweep: non-inverted 314 of
+            1800 frames had a byte-phase slip (Exp 015), inverted 0 of 1800.
+
+    config P210R_CAM_PCLK_DELAY
+        int "SC101IOT PCLK delay step (register 0x3640 bits [1:0], 2 ns each)"
+        range 0 3
+        default 0
+        help
+            Exp 022: writes to 0x3640 read back 0x00, so this has had no effect so far.
+
+    config P210R_CAM_PCLK_SWEEP
+        bool "Test run: cycle all 8 PCLK edge/delay settings and log the slip rate"
+        default n
+        help
+            Logs SWEEP lines per setting and round, then SWEEP_SUM totals, then returns to
+            the two settings above. Preview may freeze while a setting drops every frame.
+
+    config P210R_CAM_PCLK_SWEEP_FRAMES
+        int "Counted frames per setting and round"
+        depends on P210R_CAM_PCLK_SWEEP
+        range 10 3000
+        default 150
+
+    config P210R_CAM_PCLK_SWEEP_ROUNDS
+        int "Sweep rounds (odd rounds run in reverse order)"
+        depends on P210R_CAM_PCLK_SWEEP
+        range 1 20
+        default 3
 endmenu
