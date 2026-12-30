@@ -1,7 +1,11 @@
 # TODO
 
-Recorded 2026-12-29. Firmware work (camera DQBUF timeouts, printer-search hardware test)
-is tracked in the agent memory note `camera-printer-status`, not here.
+Recorded 2026-12-29. Firmware status (updated 2026-12-30):
+- Done: the camera DQBUF timeouts stopped (the 2026-12-29 logs stream normally); the printer search
+  and the print after the orientation fix were verified in Exp 021; the rainbow stripes are fixed by the
+  inverted PCLK edge (Exp 022, 17.7% → 0.7% slipped frames).
+- Open: the cause of the remaining 0.7% slips; why the SC101IOT 0x3640 delay register reads back 0
+  (no datasheet); a pull request from `refactor-for-agent` to `main`.
 
 ## 1. Summarize the Bluetooth flow
 - [x] (draft 2026-12-29: `docs/BT_FLOW_SUMMARY.md`, with a sequence diagram) One-page summary of the P210R Bluetooth flow: discovery → SDP → SPP connect →
